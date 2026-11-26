@@ -48,9 +48,11 @@ SFX_EXTRA = {   # recursos del 30-10: (fichero, desfase, dB)
     'tinte': ('SFX-P-golpe-grave.wav', 0.0, -7), 'tuit': ('SFX-pop.wav', 0.0, -6), 'cortinilla': ('SFX-whoosh.wav', -0.1, -4),
     'contador': ('SFX-P-tic.wav', 0.0, -6), 'marca': ('SFX-tic.wav', 0.05, -8), 'congelado': ('SFX-P-absorcion.wav', 0.0, -4),
     'detras': ('SFX-boom.wav', 0.0, -9), 'pizarra': ('SFX-whoosh.wav', -0.05, -6), 'barrido': ('SFX-P-barrido.wav', -0.08, -5),
-    'logo': ('SFX-brillo.wav', 0.0, -4), 'marcador': ('SFX-P-tic.wav', 0.0, -6)}
+    'logo': ('SFX-brillo.wav', 0.0, -4), 'marcador': ('SFX-P-tic.wav', 0.0, -6),
+    'rebobinar': ('SFX-rebobinar.wav', -0.05, -4)}   # 26-11 (el viaje)
 SFX_PUNTO = {'lista': ('SFX-P-tic.wav', -8), 'pildora': ('SFX-pop.wav', -8), 'pizarra': ('SFX-pop.wav', -12), 'mapa': ('SFX-tic.wav', -8),
-             'tarjetas': ('SFX-P-barrido.wav', -9), 'marcador': ('SFX-P-golpe.wav', -6)}   # uno por cada punto, palabra, jugador o tarjeta
+             'tarjetas': ('SFX-P-barrido.wav', -9), 'marcador': ('SFX-P-golpe.wav', -6),
+             'energia': ('SFX-pop.wav', -9), 'escalera': ('SFX-P-golpe-grave.wav', -6)}   # uno por cada punto, palabra, jugador, tarjeta o nivel de la batería
 E += [(SFX_EXTRA[x['tipo']][0], x['in'] + SFX_EXTRA[x['tipo']][1], SFX_EXTRA[x['tipo']][2]) for x in plan.get('extras', []) if x['tipo'] in SFX_EXTRA and x.get('color') != 'velo']   # el velo no es un evento
 E += [(SFX_PUNTO[x['tipo']][0], t, SFX_PUNTO[x['tipo']][1]) for x in plan.get('extras', []) if x['tipo'] in SFX_PUNTO for t in x.get('items', [])]
 # 11-11: las transiciones del pack suenan con un whoosh que llega a tope en el corte; los overlays y elementos, callados
@@ -120,6 +122,13 @@ ins = ['-i', sys.argv[1], '-i', str(P / 'assets/voice.wav'),
        *(['-ss', str(MUSICA_DESDE), '-i', str(MUSICA)] if MUSICA else ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo'])]
 for f, _, _ in E:
     ins += ['-i', str(LIB / f)]
+# 26-11 (el viaje): ambiente de cada tramo [t0, t1, fichero, dB], en bucle, con fundido de entrada y salida y bajo la voz
+AMB = [a for a in plan.get('ambiente', []) if (LIB / a[2]).exists() and a[1] > a[0]]
+for a in plan.get('ambiente', []):
+    if not (LIB / a[2]).exists():
+        print('aviso: falta el ambiente', a[2], '(se salta)')
+for _, _, f, _ in AMB:
+    ins += ['-stream_loop', '-1', '-i', str(LIB / f)]
 byn = plan['byn'] or [-1, -1]
 caida = plan.get('musicaCaida')   # 17-11 marca6: [t0, t1, dB], la música baja en ese tramo (sin la clave, nada cambia)
 CAIDA = f"volume={caida[2]}dB:enable='between(t,{caida[0]},{caida[1]})'," if caida else ''
@@ -134,8 +143,12 @@ fc = [
 ]
 for i, (f, t, g) in enumerate(E):
     fc.append(f'[{3 + i}:a]aresample=48000,aformat=channel_layouts=stereo,volume={g - SFX_BAJA}dB,adelay={int(max(t, 0) * 1000)}:all=1[e{i}]')
-fc.append('[voz][musd]' + ''.join(f'[e{i}]' for i in range(len(E))) + f'amix=inputs={2 + len(E)}:normalize=0:duration=first,'
-          'loudnorm=I=-16:TP=-2:LRA=9[out]')
+for j, (t0, t1, f, g) in enumerate(AMB):
+    d = round(t1 - t0, 3); fd = min(0.4, d / 3)
+    fc.append(f'[{3 + len(E) + j}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:{d},asetpts=PTS-STARTPTS,'
+              f'afade=t=in:d={fd},afade=t=out:st={d - fd}:d={fd},volume={g}dB,adelay={int(max(t0, 0) * 1000)}:all=1[a{j}]')
+fc.append('[voz][musd]' + ''.join(f'[e{i}]' for i in range(len(E))) + ''.join(f'[a{j}]' for j in range(len(AMB)))
+          + f'amix=inputs={2 + len(E) + len(AMB)}:normalize=0:duration=first,loudnorm=I=-16:TP=-2:LRA=9[out]')
 subprocess.run(['ffmpeg', '-v', 'error', '-y', *ins, '-filter_complex', ';'.join(fc), '-map', '0:v', '-map', '[out]',
                 '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-t', str(LEN), sys.argv[2]], check=True)
 print(len(E), 'efectos:', ', '.join(f'{f[4:-4]}@{t:.1f}' for f, t, _ in E))

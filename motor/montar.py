@@ -293,12 +293,31 @@ for i, x in enumerate(F.get('extras', [])):
     t0 = cue(x['in'])
     t1 = cue(x['out']) if 'out' in x else round(t0 + 0.4, 3)
     tipo = x['tipo']
-    subs = [[cue(c[0])] + list(c[1:]) for c in x.get('items') or x.get('palabras') or x.get('clips') or x.get('jugadores') or []]
+    subs = [[cue(c[0])] + list(c[1:]) for c in x.get('items') or x.get('palabras') or x.get('clips') or x.get('jugadores')
+            or x.get('niveles') or []]
     EXTRAS.append({**{k: v for k, v in x.items() if k in ('tipo', 'forma', 'color', 'texto', 'lado', 'conSubs')}, 'in': t0, 'out': t1,
                    'items': [c[0] for c in subs]})
     pista = f'data-start="{t0}" data-duration="{round(t1 - t0, 3)}" data-media-start="0" data-track-index="{40 + i}" muted playsinline'
     if tipo == 'tinte':
         XHTML.append(f'<div class="tinte {x.get("color", "rojo")}" id="x-{i}"></div>')
+    elif tipo == 'energia':   # 26-11 (el viaje): batería vertical a un lado de la cara; niveles [[cue, 0-100]] la suben y bajan
+        EXTRAS[-1]['vals'] = [max(0, min(100, float(c[1]))) for c in subs]
+        lado = 'der' if x.get('lado') == 'der' else 'izq'
+        XHTML.append(f'<div class="ene {lado}" id="x-{i}"' + (f' style="top:{int(x["y"])}px"' if 'y' in x else '') + '>'
+                     f'<div class="et">{e(x.get("etiqueta", "ENERGÍA"))}</div><div class="tr"><div class="fl"></div>'
+                     '<i></i><i></i><i></i><i></i></div><div class="pc">'
+                     + ''.join(f'<span>{int(v)}%</span>' for v in EXTRAS[-1]['vals']) + '</div></div>')
+    elif tipo == 'escalera':   # 26-11 (el viaje): "arriba" (TÉCNICA) flota sin base y los escalones suben a sostenerla
+        # items [[cue, texto]]: un escalón por cue; "ya": cuántos están puestos desde el principio (para retomarla al final)
+        ya = int(x.get('ya', 0)); n = max(len(subs), 1)
+        EXTRAS[-1]['ya'] = ya
+        esc = ''.join(f'<div class="st{" k" if c[1].strip() == "?" else ""}" style="left:{k * 100 // n}%;width:{100 // n - 2}%;'
+                      f'height:{int(30 + 70 * (k + 1) / n)}%"><b>{e(c[1])}</b></div>' for k, c in enumerate(subs))
+        XHTML.append(f'<div class="esc" id="x-{i}"' + (f' style="top:{int(x["y"])}px"' if 'y' in x else '') + '>'
+                     f'<div class="ar">{e(x.get("arriba", "TÉCNICA"))}</div>{esc}</div>')
+    elif tipo == 'rebobinar':   # 26-11 (el viaje): vuelta atrás en el tiempo; "texto" es a dónde llega ("SÁBADO 21:00")
+        XHTML.append(f'<div class="rbb" id="x-{i}"><div class="sc"></div><div class="ic"><b></b><b></b></div>'
+                     + (f'<div class="tx">{e(x["texto"])}</div>' if x.get('texto') else '') + '</div>')
     elif tipo == 'tuit':
         tx = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', e(x['texto']))
         XHTML.append(f'<div class="tuit" id="x-{i}"><div class="cab"><div class="av">{e(x["nombre"][:1])}</div><div><div class="nm">{e(x["nombre"])}</div>'
@@ -520,6 +539,9 @@ if F.get('sfx'):
     plan['sfxFicha'] = [[cue(c), f_, db] for c, f_, db in F['sfx']]
 if F.get('musicaCaida'):
     plan['musicaCaida'] = [cue(F['musicaCaida'][0]), cue(F['musicaCaida'][1]), F['musicaCaida'][2]]
+# 26-11 (el viaje): "ambiente" [[cue, cue, fichero de 3 RECURSOS, dB]], el sonido de fondo de cada tramo (campo, cocina, noche)
+if F.get('ambiente'):
+    plan['ambiente'] = [[cue(a), cue(b), f_, db] for a, b, f_, db in F['ambiente']]
 JS = JS.replace('\\\\', '\\')   # en build.py el código va dentro de una cadena de Python: su doble barra es una sola en el HTML
 # Lo que es opcional en una ficha se protege; la música la pone mezcla.py.
 for a_, b_ in [

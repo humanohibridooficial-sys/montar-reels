@@ -49,6 +49,41 @@ CSS = '''
   /* sin z-index: va por orden debajo de titulares y subtítulos, que no se tiñen (30-10: con z-index 2 el dorado salía naranja) */
   .tinte { position: absolute; inset: 0; opacity: 0; mix-blend-mode: color; pointer-events: none; }
   .tinte.rojo { background: #E5322D; } .tinte.azul { background: #2E6BFF; } .tinte.verde { background: #2FA35B; }
+  /* 26-11 (el viaje): la cocina cálida y la noche (multiplica: oscurece sin quemar los blancos) */
+  .tinte.calido { background: #FF8A2A; } .tinte.noche { mix-blend-mode: multiply; background: #23305C; }
+  /* 26-11 (el viaje): batería del jugador a un lado de la cara. Nunca en la columna de botones (x > 930) ni en el 35 % de abajo. */
+  /* a la altura del hombro (no de la cara): con el zoom de los reencuadres la cara llega casi a los bordes (revisión 94v) */
+  .ene { position: absolute; top: 880px; width: 120px; z-index: 7; opacity: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .ene.izq { left: 34px; } .ene.der { left: 800px; }
+  .ene .et { font: 400 30px/1 Anton, sans-serif; color: #fff; letter-spacing: 1px; -webkit-text-stroke: 1.5px #070D16; paint-order: stroke fill; }
+  .ene .tr { position: relative; width: 76px; height: 250px; border: 6px solid #fff; border-radius: 16px; background: #070D16B0;
+    box-shadow: 0 14px 34px #0009; overflow: hidden; }
+  .ene .tr::before { content: ''; position: absolute; left: 50%; top: -20px; width: 40px; height: 14px; margin-left: -20px; background: #fff; border-radius: 4px; }
+  .ene .fl { position: absolute; left: 6px; right: 6px; bottom: 6px; top: 6px; border-radius: 10px; background: #E5322D; transform-origin: 50% 100%; transform: scaleY(0); }
+  .ene .tr i { position: absolute; left: 0; right: 0; height: 5px; background: #070D16; }
+  .ene .tr i:nth-of-type(1) { top: 20%; } .ene .tr i:nth-of-type(2) { top: 40%; } .ene .tr i:nth-of-type(3) { top: 60%; } .ene .tr i:nth-of-type(4) { top: 80%; }
+  .ene .pc { display: grid; font: 400 54px/1 Anton, sans-serif; color: #fff; -webkit-text-stroke: 2px #070D16; paint-order: stroke fill; }
+  .ene .pc span { grid-area: 1 / 1; text-align: center; opacity: 0; }
+  /* 26-11 (el viaje): la escalera. Escalones de izquierda a derecha, cada uno más alto; "arriba" flota sobre el último */
+  .esc { position: absolute; left: 70px; top: 360px; width: 760px; height: 300px; z-index: 7; opacity: 0; }
+  .esc .ar { position: absolute; right: 0; width: 32%; top: -96px; text-align: center; font: 400 66px/1 Anton, sans-serif; color: #E0B83C;
+    -webkit-text-stroke: 2.5px #070D16; paint-order: stroke fill; text-shadow: 0 8px 22px #000a; }
+  .esc .st { position: absolute; bottom: 0; background: #0E1F3A; border: 5px solid #E0B83C; border-radius: 14px 14px 0 0; box-sizing: border-box;
+    display: grid; place-items: center; transform-origin: 50% 100%; transform: scaleY(0); box-shadow: 0 14px 30px #0009; }
+  .esc .st b { font: 400 44px/1 Anton, sans-serif; color: #fff; letter-spacing: 1px; }
+  .esc .st.k b { font-size: 96px; color: #E0B83C; }
+  /* 26-11 (el viaje): rebobinar. Velo de vídeo viejo sobre todo el plano, el símbolo y a dónde llega */
+  .rbb { position: absolute; inset: 0; z-index: 9; opacity: 0; pointer-events: none;
+    backdrop-filter: blur(5px) saturate(0.35) contrast(1.25) brightness(1.08); }
+  .rbb .sc { position: absolute; inset: 0; background: repeating-linear-gradient(0deg, #0000 0 6px, #FFFFFF26 6px 9px); }
+  /* encima de "a dónde llega": a 520 px pisaba el subtítulo y a 1080 la barbilla en los planos cerrados (renders 94v).
+     Va en la franja de arriba solo ~1 s, el tiempo del rebobinado */
+  .rbb .ic { position: absolute; top: 190px; left: 0; right: 0; display: flex; justify-content: center; gap: 6px; }
+  /* dorado con borde oscuro: en blanco se perdía sobre el cielo (render 94v) */
+  .rbb .ic b { width: 0; height: 0; border-top: 64px solid transparent; border-bottom: 64px solid transparent; border-right: 96px solid #E0B83C;
+    filter: drop-shadow(0 0 3px #070D16) drop-shadow(0 0 3px #070D16) drop-shadow(0 8px 18px #000c); }
+  .rbb .tx { position: absolute; top: 330px; left: 0; right: 0; text-align: center; font: 400 116px/1 Anton, sans-serif; color: #E0B83C;
+    -webkit-text-stroke: 3px #070D16; paint-order: stroke fill; }
   /* 10-11 (revisor marca4): velo oscuro tras los rótulos sobre b-roll claro; oscurece, no tiñe */
   .tinte.velo { mix-blend-mode: normal; background: linear-gradient(180deg, #070D16 0%, #070D16 40%, #070D1600 62%); }
   .tuit { position: absolute; left: 50%; top: 300px; width: 860px; margin-left: -430px; opacity: 0; z-index: 8; box-sizing: border-box;
@@ -228,9 +263,47 @@ JS = '''
   PLAN.extras.forEach((x, i) => {
     const el = $id('x-' + i), t0 = x.in, t1 = x.out;
     const sale = (e) => tl.set(e, { opacity: 0 }, t1);
-    if (x.tipo === 'tinte') {
-      tl.fromTo(el, { opacity: 0 }, { opacity: 0.55, duration: 0.12, ease: 'power1.out', immediateRender: false }, t0)
+    if (x.tipo === 'tinte') {   // 26-11: el cálido va flojo (sobre la cara, al 55 % la pone naranja)
+      tl.fromTo(el, { opacity: 0 }, { opacity: x.color === 'calido' ? 0.22 : 0.55, duration: 0.12, ease: 'power1.out', immediateRender: false }, t0)
         .to(el, { opacity: 0, duration: 0.15, ease: 'power1.in' }, t1 - 0.15);
+    } else if (x.tipo === 'energia') {   // 26-11 (el viaje): la batería sube y baja con cada nivel; rojo, dorado o verde según cuánto le queda
+      const fl = el.querySelector('.fl'), pcs = el.querySelectorAll('.pc span');
+      const col = (v) => v < 35 ? '#E5322D' : (v < 70 ? '#E0B83C' : '#2FA35B');
+      const v0 = x.vals[0] || 0;
+      tl.fromTo(el, { opacity: 0, x: x.lado === 'der' ? 60 : -60 }, { opacity: 1, x: 0, duration: 0.3, ease: 'back.out(1.6)', immediateRender: false }, t0)
+        .fromTo(fl, { scaleY: 0, backgroundColor: col(v0) }, { scaleY: v0 / 100, duration: 0.35, ease: 'power2.out', immediateRender: false }, t0 + 0.1);
+      if (pcs[0]) tl.set(pcs[0], { opacity: 1 }, t0 + 0.1);
+      x.items.forEach((tc, k) => {
+        if (!k) return;
+        const v = x.vals[k];
+        tl.to(fl, { scaleY: v / 100, backgroundColor: col(v), duration: 0.4, ease: v > x.vals[k - 1] ? 'back.out(1.4)' : 'power2.in' }, tc)
+          .set(pcs[k - 1], { opacity: 0 }, tc).set(pcs[k], { opacity: 1 }, tc)
+          .fromTo(el, { scale: 1.08 }, { scale: 1, duration: 0.25, ease: 'power2.out', immediateRender: false }, tc);
+      });
+      sale(el);
+    } else if (x.tipo === 'escalera') {   // 26-11 (el viaje): arriba flota y tiembla sin base; cada escalón sube con su palabra
+      const ar = el.querySelector('.ar'), st = el.querySelectorAll('.st'), ya = x.ya || 0;
+      tl.fromTo(el, { opacity: 0, y: -30 }, { opacity: 1, y: 0, duration: 0.25, ease: 'back.out(1.6)', immediateRender: false }, t0);
+      st.forEach((s, k) => { if (k < ya) tl.set(s, { scaleY: 1 }, t0); });
+      const primero = x.items[ya] !== undefined ? x.items[ya] : t1;
+      for (let k = 0; t0 + 0.3 + k * 0.5 < primero && ya < st.length; k++) {   // mientras no hay base, la palabra de arriba se tambalea
+        tl.to(ar, { rotation: k % 2 ? -3 : 3, y: k % 2 ? -6 : 4, duration: 0.5, ease: 'sine.inOut' }, t0 + 0.3 + k * 0.5);
+      }
+      x.items.forEach((tc, k) => {
+        if (k < ya) return;
+        tl.fromTo(st[k], { scaleY: 0 }, { scaleY: 1, duration: 0.35, ease: 'back.out(1.5)', immediateRender: false }, tc);
+        if (k === st.length - 1) tl.to(ar, { rotation: 0, y: 0, duration: 0.3, ease: 'back.out(2)' }, tc + 0.2);
+      });
+      sale(el);
+    } else if (x.tipo === 'rebobinar') {   // 26-11 (el viaje): velo de vídeo viejo, la imagen tiembla hacia atrás y aparece a dónde llega
+      const ic = el.querySelector('.ic'), tx = el.querySelector('.tx');
+      tl.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.08, immediateRender: false }, t0);
+      for (let k = 0; t0 + 0.05 + k * 0.06 < t1 - 0.12; k++) {
+        tl.set(el, { x: (k % 2 ? 1 : -1) * (6 + (k % 3) * 4), y: (k % 3) - 1 }, t0 + 0.05 + k * 0.06);
+      }
+      tl.fromTo(ic, { opacity: 0, x: 120 }, { opacity: 1, x: -40, duration: Math.max(0.2, t1 - t0 - 0.1), ease: 'power1.in', immediateRender: false }, t0);
+      if (tx) tl.fromTo(tx, { opacity: 0, scale: 1.4 }, { opacity: 1, scale: 1, duration: 0.2, ease: 'back.out(2)', immediateRender: false }, Math.max(t0, t1 - 0.35));
+      tl.set(el, { x: 0, y: 0 }, t1).to(el, { opacity: 0, duration: 0.12 }, t1);
     } else if (x.tipo === 'tuit' || x.tipo === 'contador') {
       tl.fromTo(el, { opacity: 0, y: -30, scale: 0.92 }, { opacity: 1, y: 0, scale: 1, duration: 0.28, ease: 'back.out(1.8)', immediateRender: false }, t0);
       sale(el);

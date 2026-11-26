@@ -17,6 +17,8 @@ def momentos(plan, cada=6.0):
     for e in plan.get('extras', []):
         if 'in' in e:
             m.append((e['in'] + min(0.5, (e.get('out', e['in'] + 1) - e['in']) / 2), e.get('tipo', 'extra')))
+        for t in e.get('items', [])[1:]:   # 26-11: cada cambio de la batería, el reloj o la lista también se mira
+            m.append((t + 0.45, e.get('tipo', 'extra')))
     for t in plan.get('tops', []):
         if t[3]:
             m.append((t[0] + 0.4, 'rótulo'))
