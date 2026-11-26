@@ -69,8 +69,9 @@ CSS = '''
     backdrop-filter: blur(5px) saturate(0.35) contrast(1.25) brightness(1.08); }
   .rbb .sc { position: absolute; inset: 0; background: repeating-linear-gradient(0deg, #0000 0 6px, #FFFFFF26 6px 9px); }
   .rbb .ic { position: absolute; top: 520px; left: 0; right: 0; display: flex; justify-content: center; gap: 6px; }
-  .rbb .ic b { width: 0; height: 0; border-top: 64px solid transparent; border-bottom: 64px solid transparent; border-right: 96px solid #fff;
-    filter: drop-shadow(0 6px 18px #000a); }
+  /* dorado con borde oscuro: en blanco se perdía sobre el cielo (render 94v) */
+  .rbb .ic b { width: 0; height: 0; border-top: 64px solid transparent; border-bottom: 64px solid transparent; border-right: 96px solid #E0B83C;
+    filter: drop-shadow(0 0 3px #070D16) drop-shadow(0 0 3px #070D16) drop-shadow(0 8px 18px #000c); }
   .rbb .tx { position: absolute; top: 330px; left: 0; right: 0; text-align: center; font: 400 116px/1 Anton, sans-serif; color: #E0B83C;
     -webkit-text-stroke: 3px #070D16; paint-order: stroke fill; }
   /* 10-11 (revisor marca4): velo oscuro tras los rótulos sobre b-roll claro; oscurece, no tiñe */
