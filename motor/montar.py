@@ -307,6 +307,14 @@ for i, x in enumerate(F.get('extras', [])):
                      f'<div class="et">{e(x.get("etiqueta", "ENERGÍA"))}</div><div class="tr"><div class="fl"></div>'
                      '<i></i><i></i><i></i><i></i></div><div class="pc">'
                      + ''.join(f'<span>{int(v)}%</span>' for v in EXTRAS[-1]['vals']) + '</div></div>')
+    elif tipo == 'escalera':   # 26-11 (el viaje): "arriba" (TÉCNICA) flota sin base y los escalones suben a sostenerla
+        # items [[cue, texto]]: un escalón por cue; "ya": cuántos están puestos desde el principio (para retomarla al final)
+        ya = int(x.get('ya', 0)); n = max(len(subs), 1)
+        EXTRAS[-1]['ya'] = ya
+        esc = ''.join(f'<div class="st{" k" if c[1].strip() == "?" else ""}" style="left:{k * 100 // n}%;width:{100 // n - 2}%;'
+                      f'height:{int(30 + 70 * (k + 1) / n)}%"><b>{e(c[1])}</b></div>' for k, c in enumerate(subs))
+        XHTML.append(f'<div class="esc" id="x-{i}"' + (f' style="top:{int(x["y"])}px"' if 'y' in x else '') + '>'
+                     f'<div class="ar">{e(x.get("arriba", "TÉCNICA"))}</div>{esc}</div>')
     elif tipo == 'rebobinar':   # 26-11 (el viaje): vuelta atrás en el tiempo; "texto" es a dónde llega ("SÁBADO 21:00")
         XHTML.append(f'<div class="rbb" id="x-{i}"><div class="sc"></div><div class="ic"><b></b><b></b></div>'
                      + (f'<div class="tx">{e(x["texto"])}</div>' if x.get('texto') else '') + '</div>')

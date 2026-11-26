@@ -64,6 +64,14 @@ CSS = '''
   .ene .tr i:nth-of-type(1) { top: 20%; } .ene .tr i:nth-of-type(2) { top: 40%; } .ene .tr i:nth-of-type(3) { top: 60%; } .ene .tr i:nth-of-type(4) { top: 80%; }
   .ene .pc { display: grid; font: 400 54px/1 Anton, sans-serif; color: #fff; -webkit-text-stroke: 2px #070D16; paint-order: stroke fill; }
   .ene .pc span { grid-area: 1 / 1; text-align: center; opacity: 0; }
+  /* 26-11 (el viaje): la escalera. Escalones de izquierda a derecha, cada uno más alto; "arriba" flota sobre el último */
+  .esc { position: absolute; left: 70px; top: 360px; width: 760px; height: 300px; z-index: 7; opacity: 0; }
+  .esc .ar { position: absolute; right: 0; width: 32%; top: -96px; text-align: center; font: 400 66px/1 Anton, sans-serif; color: #E0B83C;
+    -webkit-text-stroke: 2.5px #070D16; paint-order: stroke fill; text-shadow: 0 8px 22px #000a; }
+  .esc .st { position: absolute; bottom: 0; background: #0E1F3A; border: 5px solid #E0B83C; border-radius: 14px 14px 0 0; box-sizing: border-box;
+    display: grid; place-items: center; transform-origin: 50% 100%; transform: scaleY(0); box-shadow: 0 14px 30px #0009; }
+  .esc .st b { font: 400 44px/1 Anton, sans-serif; color: #fff; letter-spacing: 1px; }
+  .esc .st.k b { font-size: 96px; color: #E0B83C; }
   /* 26-11 (el viaje): rebobinar. Velo de vídeo viejo sobre todo el plano, el símbolo y a dónde llega */
   .rbb { position: absolute; inset: 0; z-index: 9; opacity: 0; pointer-events: none;
     backdrop-filter: blur(5px) saturate(0.35) contrast(1.25) brightness(1.08); }
@@ -271,6 +279,20 @@ JS = '''
         tl.to(fl, { scaleY: v / 100, backgroundColor: col(v), duration: 0.4, ease: v > x.vals[k - 1] ? 'back.out(1.4)' : 'power2.in' }, tc)
           .set(pcs[k - 1], { opacity: 0 }, tc).set(pcs[k], { opacity: 1 }, tc)
           .fromTo(el, { scale: 1.08 }, { scale: 1, duration: 0.25, ease: 'power2.out', immediateRender: false }, tc);
+      });
+      sale(el);
+    } else if (x.tipo === 'escalera') {   // 26-11 (el viaje): arriba flota y tiembla sin base; cada escalón sube con su palabra
+      const ar = el.querySelector('.ar'), st = el.querySelectorAll('.st'), ya = x.ya || 0;
+      tl.fromTo(el, { opacity: 0, y: -30 }, { opacity: 1, y: 0, duration: 0.25, ease: 'back.out(1.6)', immediateRender: false }, t0);
+      st.forEach((s, k) => { if (k < ya) tl.set(s, { scaleY: 1 }, t0); });
+      const primero = x.items[ya] !== undefined ? x.items[ya] : t1;
+      for (let k = 0; t0 + 0.3 + k * 0.5 < primero && ya < st.length; k++) {   // mientras no hay base, la palabra de arriba se tambalea
+        tl.to(ar, { rotation: k % 2 ? -3 : 3, y: k % 2 ? -6 : 4, duration: 0.5, ease: 'sine.inOut' }, t0 + 0.3 + k * 0.5);
+      }
+      x.items.forEach((tc, k) => {
+        if (k < ya) return;
+        tl.fromTo(st[k], { scaleY: 0 }, { scaleY: 1, duration: 0.35, ease: 'back.out(1.5)', immediateRender: false }, tc);
+        if (k === st.length - 1) tl.to(ar, { rotation: 0, y: 0, duration: 0.3, ease: 'back.out(2)' }, tc + 0.2);
       });
       sale(el);
     } else if (x.tipo === 'rebobinar') {   // 26-11 (el viaje): velo de vídeo viejo, la imagen tiembla hacia atrás y aparece a dónde llega

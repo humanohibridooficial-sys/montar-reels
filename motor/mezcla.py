@@ -52,7 +52,7 @@ SFX_EXTRA = {   # recursos del 30-10: (fichero, desfase, dB)
     'rebobinar': ('SFX-rebobinar.wav', -0.05, -4)}   # 26-11 (el viaje)
 SFX_PUNTO = {'lista': ('SFX-P-tic.wav', -8), 'pildora': ('SFX-pop.wav', -8), 'pizarra': ('SFX-pop.wav', -12), 'mapa': ('SFX-tic.wav', -8),
              'tarjetas': ('SFX-P-barrido.wav', -9), 'marcador': ('SFX-P-golpe.wav', -6),
-             'energia': ('SFX-pop.wav', -9)}   # uno por cada punto, palabra, jugador, tarjeta o nivel de la batería
+             'energia': ('SFX-pop.wav', -9), 'escalera': ('SFX-P-golpe-grave.wav', -6)}   # uno por cada punto, palabra, jugador, tarjeta o nivel de la batería
 E += [(SFX_EXTRA[x['tipo']][0], x['in'] + SFX_EXTRA[x['tipo']][1], SFX_EXTRA[x['tipo']][2]) for x in plan.get('extras', []) if x['tipo'] in SFX_EXTRA and x.get('color') != 'velo']   # el velo no es un evento
 E += [(SFX_PUNTO[x['tipo']][0], t, SFX_PUNTO[x['tipo']][1]) for x in plan.get('extras', []) if x['tipo'] in SFX_PUNTO for t in x.get('items', [])]
 # 11-11: las transiciones del pack suenan con un whoosh que llega a tope en el corte; los overlays y elementos, callados

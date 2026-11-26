@@ -79,7 +79,7 @@ for x in p.get('extras', []):
         if not x['in'] - 0.05 <= t <= x['out']:
             fallos.append(f"{t:.1f} s: un punto de {x['tipo']} cae fuera de su tramo ({x['in']:.1f}-{x['out']:.1f} s); ¿falta un #2 en la cue?")
 for x in p.get('extras', []):
-    if x['tipo'] in ('energia', 'pildora') and len(x.get('items', [])) > 1:
+    if x['tipo'] in ('energia', 'pildora', 'escalera') and len(x.get('items', [])) > 1:
         # 26-11 (el viaje): la batería y el reloj son el hilo de toda la pieza; lo que no puede es quedarse 9 s sin cambiar
         marcas = [x['in']] + x['items'] + [x['out']]
         quieto = max(b - a for a, b in zip(marcas, marcas[1:]))
