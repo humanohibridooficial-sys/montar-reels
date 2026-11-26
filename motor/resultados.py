@@ -31,23 +31,50 @@ def reels():
     return json.load(urllib.request.urlopen(req, timeout=30))
 
 
+def _dur(mp4):
+    if not mp4:
+        return None
+    r = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', str(mp4)],
+                       capture_output=True, text=True)
+    return float(r.stdout) if r.stdout.strip() else None
+
+
 def piezas():
-    # cada carpeta "<n> - <slug>" de la salida con su CAPTION y su REEL
+    # cada CAPTION*.txt de la salida, también en subcarpetas ("1 NORMAL/D01 - 61 - slug", "2 TRIAL/41 - slug" con
+    # CAPTION TRIAL A y B). La pieza es el número que va antes del slug; su vídeo, el REEL de esa carpeta.
     out = []
-    for d in SALIDA.iterdir():
-        m = re.match(r'^(.+?) - ', d.name)
-        cap = next(d.glob('CAPTION*.txt'), None) if d.is_dir() else None
-        if not (m and cap):
+    for cap in SALIDA.rglob('CAPTION*.txt'):
+        d = cap.parent
+        partes = d.name.split(' - ')
+        if len(partes) < 2:
             continue
-        txt = next((l for l in cap.read_text(encoding='utf-8', errors='ignore').splitlines() if l.strip()), '')
-        reel = next(d.glob('REEL*.mp4'), None) or next(d.glob('*.mp4'), None)
-        dur = None
-        if reel:
-            r = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', str(reel)],
-                               capture_output=True, text=True)
-            dur = float(r.stdout) if r.stdout.strip() else None
-        out.append({'pieza': m.group(1), 'carpeta': d.name, 'inicio': norm(txt)[:40], 'dur': dur})
+        pieza = partes[-2] if len(partes) >= 3 else partes[0]
+        lineas = [l for l in cap.read_text(encoding='utf-8', errors='ignore').splitlines() if l.strip()]
+        variante = re.search(r'TRIAL ([AB])', cap.name)
+        reel = (next(d.glob(f'*{variante.group(0)}*.mp4'), None) if variante else None) or next(d.glob('REEL*.mp4'), None) \
+            or next(d.glob('*.mp4'), None)
+        out.append({'pieza': pieza + (variante.group(1).lower() if variante else ''), 'carpeta': d.name,
+                    'texto': norm(' '.join(lineas[:3])), 'dur': _dur(reel)})
     return out
+
+
+def casa(caption, p):
+    # el caption publicado empieza como el del .txt, o comparte casi todas sus primeras palabras (se retoca al publicar)
+    c = norm(caption)
+    if not c or not p['texto']:
+        return False
+    if c[:30] and p['texto'].startswith(c[:30]):
+        return True
+    a, b = c.split()[:12], set(p['texto'].split()[:20])
+    return len(a) >= 6 and sum(w in b for w in a) / len(a) >= 0.75
+
+
+def enlaces():
+    # publicados.json (en <datos>): {"<permalink>": "<pieza>"} o {"<permalink>": {"pieza": ..., "dur": segundos}}
+    # para los reels que no se pueden cruzar por el caption
+    # (publicados sin caption, o con uno que no tiene nada que ver con el .txt)
+    f = DATOS / 'publicados.json'
+    return json.load(open(f, encoding='utf-8')) if f.exists() else {}
 
 
 def main(desde=None):
@@ -55,12 +82,16 @@ def main(desde=None):
     rs = json.load(open(desde, encoding='utf-8')) if desde else reels()
     ps = piezas()
     usados = {u['pieza']: u for u in json.load(open(DATOS / 'usados.json', encoding='utf-8'))} if (DATOS / 'usados.json').exists() else {}
+    a_mano = enlaces()
     filas = []
     for r in rs:
-        c = norm(r.get('caption'))
-        p = next((p for p in ps if p['inicio'] and c and (c.startswith(p['inicio'][:30]) or p['inicio'].startswith(c[:30]))), None)
+        fijo = a_mano.get(r.get('permalink') or '')
+        fijo = fijo if isinstance(fijo, dict) else ({'pieza': fijo} if fijo else None)
+        p = ({'pieza': fijo['pieza'], 'dur': fijo.get('dur') or next((q['dur'] for q in ps if q['pieza'] == fijo['pieza']), None)}
+             if fijo else None) \
+            or next((p for p in ps if casa(r.get('caption'), p)), None)
         ret = (r.get('retencion_media_ms') or 0) / 1000
-        u = usados.get(p['pieza'], {}) if p else {}
+        u = usados.get(p['pieza'], usados.get(p['pieza'].rstrip('ab'), {})) if p else {}
         filas.append({
             'fecha': (r.get('publicado_en') or '')[:10], 'pieza': p['pieza'] if p else None,
             'texto': (r.get('caption') or '(sin caption)').split('\n')[0][:60], 'dur_s': round(p['dur'], 1) if p and p['dur'] else None,
@@ -70,7 +101,7 @@ def main(desde=None):
             'permalink': r.get('permalink')})
     json.dump(filas, open(DATOS / 'resultados.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
-    del_motor = sorted([f for f in filas if f['pieza'] and f['visto_pct'] is not None], key=lambda f: -f['visto_pct'])
+    del_motor = sorted([f for f in filas if f['pieza']], key=lambda f: -(f['visto_pct'] if f['visto_pct'] is not None else -1))
     fuera = [f for f in filas if not f['pieza']][:15]
     L = ['# Lo que funciona (sale de resultados.py; no se edita a mano)', '',
          'Retención real de Instagram por pieza del motor, ordenada por % visto (retención media / duración).',
