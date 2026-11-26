@@ -79,7 +79,14 @@ for x in p.get('extras', []):
         if not x['in'] - 0.05 <= t <= x['out']:
             fallos.append(f"{t:.1f} s: un punto de {x['tipo']} cae fuera de su tramo ({x['in']:.1f}-{x['out']:.1f} s); ¿falta un #2 en la cue?")
 for x in p.get('extras', []):
-    if not 0.4 < x['out'] - x['in'] < 9: fallos.append(f"{x['in']:.1f} s: {x['tipo']} dura {x['out'] - x['in']:.1f} s (0,4-9)")
+    if x['tipo'] in ('energia', 'pildora') and len(x.get('items', [])) > 1:
+        # 26-11 (el viaje): la batería y el reloj son el hilo de toda la pieza; lo que no puede es quedarse 9 s sin cambiar
+        marcas = [x['in']] + x['items'] + [x['out']]
+        quieto = max(b - a for a, b in zip(marcas, marcas[1:]))
+        if quieto >= 9: fallos.append(f"{x['in']:.1f} s: {x['tipo']} pasa {quieto:.1f} s sin cambiar (menos de 9)")
+        continue
+    tope = 15 if x['tipo'] == 'tinte' and x.get('color') in ('calido', 'noche') else 9   # el ambiente de un tramo entero
+    if not 0.4 < x['out'] - x['in'] < tope: fallos.append(f"{x['in']:.1f} s: {x['tipo']} dura {x['out'] - x['in']:.1f} s (0,4-{tope})")
 
 # Pack de recursos 2.0 (11-11). Zona segura de Instagram: arriba la cabecera y abajo el pie y el caption; a la derecha,
 # la columna de botones (me gusta, comentar, compartir). Un elemento tampoco tapa la franja del subtítulo.
