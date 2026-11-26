@@ -17,6 +17,8 @@ mi-estilo/*.json
 # El catálogo de cada uno nombra las cuentas de su fantasma: no se sube
 mi-estilo/recursos.md
 mi-estilo/estilo.md
+# Las métricas de Instagram de cada uno (resultados.py): no se suben
+mi-estilo/lo-que-funciona.md
 __pycache__/
 *.pyc
 *.mp4

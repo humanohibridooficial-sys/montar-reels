@@ -2,7 +2,8 @@
 # Monta, renderiza, mezcla, revisa y entrega las piezas que se le pasen. Las rutas salen de motor/config.json.
 # Una a una y con 2 workers: con más, el ordenador se quedó sin memoria el 28-10.
 #   sh motor/montar.sh 75 76 ...      (SALTAR_MONTAR=1 si p<n>/ ya está montado; SALIDA=<carpeta> para otra salida;
-#                                      FORZAR=1 renderiza aunque la puerta del plan falle)
+#                                      FORZAR=1 renderiza aunque la puerta del plan falle;
+#                                      PRUEBA=1 solo monta y deja p<n>/out/prueba.jpg, sin renderizar)
 # Solo llega a la carpeta de salida lo que pasa la revisión del fichero; lo demás se queda en el render con su qc.json.
 cd "$(dirname "$0")"
 # Si el "python" del sistema no tiene las librerías del motor (un Mac, o un PC recién instalado), usa el del editor
@@ -25,6 +26,11 @@ for n in "$@"; do
     PYTHONIOENCODING=utf-8 python montar.py $n > "$LOG" 2>&1 || { echo "$n MONTAR FALLIDO: $(tail -1 "$LOG")"; continue; }
   fi
   PYTHONIOENCODING=utf-8 python puerta_plan.py $n || [ -n "$FORZAR" ] || { echo "$n PARADO EN LA PUERTA DEL PLAN (arregla la ficha o FORZAR=1)"; continue; }
+  # 26-11: PRUEBA=1 para aquí: hoja de fotogramas (unos 15 s) para corregir antes de gastar el render entero
+  if [ -n "$PRUEBA" ]; then
+    PYTHONIOENCODING=utf-8 python prueba.py $n || echo "$n PRUEBA FALLIDA"
+    continue
+  fi
   touch "$P/.marca"; R=""
   for i in 1 2 3; do
     (cd "$P" && sh "$OM" render . --workers 2 --frames jpg -o out/p$n.mp4 > out.log 2>&1)
