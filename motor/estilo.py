@@ -68,8 +68,9 @@ CSS = '''
   .rbb { position: absolute; inset: 0; z-index: 9; opacity: 0; pointer-events: none;
     backdrop-filter: blur(5px) saturate(0.35) contrast(1.25) brightness(1.08); }
   .rbb .sc { position: absolute; inset: 0; background: repeating-linear-gradient(0deg, #0000 0 6px, #FFFFFF26 6px 9px); }
-  /* a la altura del pecho: a 520 px se montaba sobre el subtítulo (render 94v) */
-  .rbb .ic { position: absolute; top: 1080px; left: 0; right: 0; display: flex; justify-content: center; gap: 6px; }
+  /* encima de "a dónde llega": a 520 px pisaba el subtítulo y a 1080 la barbilla en los planos cerrados (renders 94v).
+     Va en la franja de arriba solo ~1 s, el tiempo del rebobinado */
+  .rbb .ic { position: absolute; top: 190px; left: 0; right: 0; display: flex; justify-content: center; gap: 6px; }
   /* dorado con borde oscuro: en blanco se perdía sobre el cielo (render 94v) */
   .rbb .ic b { width: 0; height: 0; border-top: 64px solid transparent; border-bottom: 64px solid transparent; border-right: 96px solid #E0B83C;
     filter: drop-shadow(0 0 3px #070D16) drop-shadow(0 0 3px #070D16) drop-shadow(0 8px 18px #000c); }
