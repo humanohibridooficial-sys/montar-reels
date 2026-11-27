@@ -451,6 +451,15 @@ def orden_fabrica(accion: str, corrida: str, pedido: str) -> str:
         "Si la pieza trae 'material' (lo que Luismi soltó: foto, vídeo, nota de voz o un .txt con sus respuestas a las "
         "preguntas, que se lee con Read y no se transcribe), sigue el apartado 'Material de "
         "Luismi' de KAIZEN.md: con su material sí se escribe la pieza, pero solo con lo que dice. "
+        # La elección de Luismi (spec hh-kpi 2026-11-27-contenido-crear-publicar-analizar, F2): dolor, ángulo y momento
+        # elegidos en Negocio antes de escribir. Manda sobre lo que elegiría la Fábrica; Negocio rechaza otro avatar.
+        "Si el pedido trae 'motivo', es la indicación de Luismi para esta pieza: síguela. "
+        "Si la pieza trae 'eleccion', MANDA y no eliges otra: el tema es ese punto del avatar (eleccion.quien: padres o "
+        "jugador; eleccion.lista y eleccion.n; su texto en eleccion.texto), y en 'avatar' del relleno va ese mismo punto "
+        "(padres_problema/deseo/creencia o problema/deseo/creencia, con su n); el ángulo es eleccion.angulo (por qué "
+        "funciona, la frase dicha al padre y su estructura), y el gancho sale de esa frase; la escena es eleccion.momento. "
+        "Se le habla siempre al padre, hablando de su hijo. Si la elección choca con KAIZEN.md, gana Kaizen en la forma "
+        "y la elección en el tema, y lo dices en el RESUMEN. "
         "Sigue la sección 8 de KAIZEN.md para esa pieza y solo esa. Si su papel es esqueleto, solo estructura y "
         "preguntas, nunca un guion. Cada cifra o afirmación técnica sale SOLO del RAG: `node "
         f"{mjs} datos 'lo que buscas'`, y sus ids van en 'datos' del relleno; si no está, la pieza va sin cifra (la web "
@@ -1256,7 +1265,8 @@ def mirar_cola() -> str | None:
             return lanzar_ideas(corrida, hueco, s.get("pieza"))
         if accion == "version":  # fase 9: otra versión que esperó con el PC apagado, con su guion de ahora y el motivo
             return lanzar_fabrica("version", corrida, hueco, s.get("pieza"), s.get("motivo"))
-        return lanzar_fabrica("pieza", corrida, hueco, s.get("pieza"), None)
+        # 27-11: una pieza que esperó en la cola llegaba sin el motivo de Luismi (None aquí, y Negocio no lo mandaba).
+        return lanzar_fabrica("pieza", corrida, hueco, s.get("pieza"), s.get("motivo"))
     except Exception as e:  # ya está tomada: si no arranca, que no se quede "en marcha" para siempre
         subprocess.run([node, NEGOCIO_MJS, "corrida-cerrar", corrida, "error"], capture_output=True, timeout=60,
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
