@@ -70,6 +70,51 @@ try:
 finally:
     fc.llamar = real
 
+# Fase 8b: el carrusel se pinta con la marca del coach y se sube a su carpeta de Atlas.
+cfg = fc.config_motor({"coach": "Ana", "marca": {"nombre": "Estudio Norte", "color": "#E4572E", "color2": "nada", "handle": "@estudionorte"}})
+ok(cfg["marca"]["colores"]["primario"] == "#E4572E" and cfg["marca"]["colores"]["marcador"] == "#E4572E" and cfg["marca"]["handle"] == "@estudionorte", "la marca del coach va al motor (un color raro cae al principal)")
+ok(cfg["marca"]["fuente_titulo"] == "Anton" and cfg["marca"]["mascota"] is None and fc.config_motor({})["marca"]["colores"]["primario"] == "#2563EB", "Anton y Poppins; sin marca, un azul por defecto")
+sl = fc.slides_motor({"slides": [{"titular": "Portada"}, {"titular": "Uno", "subtexto": "a"}]})
+ok(sl[0]["tipo"] == "cover" and sl[1] == {"tipo": "texto", "titulo": "Uno", "cuerpo": "a"} and fc.slides_motor({}) == [], "portada y láminas de texto")
+ok("[[ ]]" in fc.FORMA["carrusel"], "a la IA se le pide marcar la palabra clave de cada titular")
+
+subidas = []
+def falsa_subida(url, metodo, ruta, token=None, cuerpo=None, timeout=30):
+    if ruta == "/api/fabrica/subida":
+        return {"subidas": [{"nombre": n, "ruta": f"P/E/{n}", "url": f"https://firmada/{n}"} for n in cuerpo["ficheros"]]}
+    return {"ok": True}
+fc.llamar = falsa_subida
+try:
+    rutas = fc.subir_pieza("https://atlas", "fab_x", "E", ["/tmp/x/Slide-01.png", "/tmp/x/slide-02.png"], poner=lambda u, f, t: subidas.append((u, f, t)))
+finally:
+    fc.llamar = real
+ok(rutas == ["P/E/slide-01.png", "P/E/slide-02.png"] and subidas[0] == ("https://firmada/slide-01.png", "/tmp/x/Slide-01.png", "image/png"), "cada lámina se sube a la URL firmada que da Atlas y vuelve su ruta")
+
+llamadas.clear()
+fc.llamar = falsa
+try:
+    cola[:] = [dict(encargo)]
+    hechos = fc.una_pasada({"url": "https://atlas", "token": "fab_x"}, escribir=lambda pr: '{"slides": [{"titular": "t", "subtexto": "s"}], "caption": "c"}',
+                           pintar=lambda pieza, perfil, carpeta: ["/tmp/slide-01.png"], subir=lambda url, token, eid, f: [f"P/{eid}/slide-01.png"])
+    dev = [c for (m, r, c) in llamadas if r == "/api/fabrica/devolver"]
+    ok(hechos == 1 and dev[0]["salida"]["media"] == ["P/e1/slide-01.png"], "un carrusel vuelve con sus láminas en salida.media")
+
+    llamadas.clear()
+    def subir_roto(url, token, eid, f):
+        raise RuntimeError("sin red")
+    hechos = fc.una_pasada({"url": "https://atlas", "token": "fab_x"}, escribir=lambda pr: '{"slides": [{"titular": "t", "subtexto": "s"}], "caption": "c"}',
+                           pintar=lambda pieza, perfil, carpeta: ["/tmp/slide-01.png"], subir=subir_roto)
+    dev = [c for (m, r, c) in llamadas if r == "/api/fabrica/devolver"]
+    ok(hechos == 1 and "media" not in dev[0]["salida"] and not dev[0].get("error"), "si no se pueden subir las láminas, la pieza vuelve igual con el texto")
+
+    llamadas.clear()
+    hechos = fc.una_pasada({"url": "https://atlas", "token": "fab_x"}, escribir=lambda pr: '{"slides": [{"titular": "t", "subtexto": "s"}], "caption": "c"}',
+                           pintar=lambda pieza, perfil, carpeta: [], subir=subir_roto)
+    dev = [c for (m, r, c) in llamadas if r == "/api/fabrica/devolver"]
+    ok(hechos == 1 and "media" not in dev[0]["salida"], "sin motor instalado, solo texto, como antes")
+finally:
+    fc.llamar = real
+
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fabrica_coach.py"), encoding="utf-8").read()
 ok('"--tools", ""' in src and '"--restricted"' in src and '"--strict-mcp-config"' in src, "Claude Code se lanza sin herramientas, restringido y sin MCP")
 ok("instagram.com" not in src.lower() and "puente.py" in src and "KAIZEN" in src, "no toca Instagram; dice que no toca la Fábrica de FF360")

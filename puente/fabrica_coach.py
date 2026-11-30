@@ -3,9 +3,12 @@
 Corre en el ordenador del coach. Se empareja una vez con su cuenta de Atlas con el código de Ajustes > Tu Fábrica y, a
 partir de ahí, pregunta a SU cola cada 2 minutos, coge cada encargo, lo escribe con SU Claude Code y lo devuelve.
 
-v1 (decisión de Luismi, 29-11): solo texto y carruseles. Claude Code se lanza SIN herramientas: no lee la web, no toca
+v1 (decisión de Luismi, 29-11): texto y carruseles. Claude Code se lanza SIN herramientas: no lee la web, no toca
 ficheros ni abre nada; solo escribe a partir del perfil del coach (cliente ideal, ángulos, voz, negocio) y del encargo.
-Instagram, nunca: publicar lo hace el coach a mano.
+Fase 8b (30-11): el carrusel se PINTA aquí con el motor de La Fábrica de Nino Duque (MIT, ~/.fabrica-coach/motor/
+scripts/carrusel_engine.py, solo Pillow, con Anton y Poppins de licencia OFL en motor/assets/fuentes) con la marca del coach, y las láminas se suben a su carpeta privada de Atlas. Si falta
+el motor o Pillow, la pieza vuelve solo con el texto, como antes. Instagram, nunca: este programa no publica nada;
+programar lo decide el coach en Atlas con su clic.
 
 No toca nada de la Fábrica de FF360 de Luismi (puente.py, KAIZEN.md, ~/.fabrica): es un camino aparte.
 
@@ -34,6 +37,12 @@ CONFIG = os.path.join(DIR_CONFIG, "config.json")
 CADA_SEGUNDOS = 120
 POR_PASADA = 2
 MAX_SEGUNDOS_CLAUDE = 300
+DIR_MOTOR = os.path.join(DIR_CONFIG, "motor")
+# Pillow va aquí (pip --target del instalador): la Fábrica corre con python -I y no ve los paquetes del usuario.
+DIR_PYLIB = os.path.join(DIR_CONFIG, "pylib")
+DIR_PIEZAS = os.path.join(DIR_CONFIG, "piezas")
+# Fondo oscuro y tinta clara fijos; el color del coach va de acento (en la palabra marcada con [[ ]] de cada titular).
+FONDO, TINTA = "#111318", "#F4F5F7"
 
 
 # ── Configuración ─────────────────────────────────────────────────────────────
@@ -101,7 +110,8 @@ def emparejar(codigo: str, url: str, nombre: str) -> None:
 
 FORMA = {
     "reel": '{"hook": "...", "cuerpo": "...", "cta": "...", "caption": "..."}',
-    "carrusel": '{"slides": [{"titular": "...", "subtexto": "..."}], "caption": "..."}  (de 6 a 8 láminas)',
+    "carrusel": '{"slides": [{"titular": "...", "subtexto": "..."}], "caption": "..."}  (de 6 a 8 láminas; en cada titular,'
+                ' marca UNA palabra clave entre [[ ]], por ejemplo "Tu [[cena]] decide tu mañana"; nada más con [[ ]])',
 }
 
 
@@ -141,6 +151,36 @@ def prompt_para(perfil: dict, encargo: dict) -> str:
     return "\n".join(partes)
 
 
+def _hex(v) -> str | None:
+    return v if isinstance(v, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", v) else None
+
+
+def config_motor(perfil: dict) -> dict:
+    """La marca del coach (de Atlas) en la forma que lee el motor de carruseles."""
+    m = perfil.get("marca") or {}
+    color = _hex(m.get("color")) or "#2563EB"
+    return {"marca": {
+        "nombre": m.get("nombre") or perfil.get("coach") or "",
+        "handle": m.get("handle") or "",
+        "colores": {"primario": color, "secundario": TINTA, "fondo": FONDO, "marcador": _hex(m.get("color2")) or color},
+        "fuente_titulo": "Anton",
+        "fuente_cuerpo": "Poppins",
+        "mascota": None,
+    }}
+
+
+def slides_motor(pieza: dict) -> list:
+    """Las láminas que escribió Claude, a tipos del motor: portada y luego texto."""
+    out = []
+    for i, x in enumerate(pieza.get("slides") or []):
+        titular, sub = str(x.get("titular") or ""), str(x.get("subtexto") or "")
+        if i == 0:
+            out.append({"tipo": "cover", "titulo": titular, "flecha": True})
+        else:
+            out.append({"tipo": "texto", "titulo": titular, "cuerpo": sub})
+    return out
+
+
 def leer_pieza(texto: str) -> dict | None:
     """El JSON de la respuesta de Claude, aunque venga con texto o ``` alrededor."""
     m = re.search(r"\{[\s\S]*\}", texto or "")
@@ -177,9 +217,62 @@ def escribir_con_claude(prompt: str) -> str:
     return str(salida.get("result") or "")
 
 
+# ── Pintar y subir (fase 8b) ──────────────────────────────────────────────────
+
+def cargar_motor():
+    """render_carrusel del motor instalado, o None si no está o falta Pillow."""
+    ruta = os.path.join(DIR_MOTOR, "scripts", "carrusel_engine.py")
+    if not os.path.exists(ruta):
+        return None
+    if os.path.isdir(DIR_PYLIB) and DIR_PYLIB not in sys.path:
+        sys.path.insert(0, DIR_PYLIB)
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("carrusel_engine", ruta)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod.render_carrusel
+    except (Exception, SystemExit):  # noqa: BLE001 — sin motor se sigue con el texto
+        return None
+
+
+def pintar_carrusel(pieza: dict, perfil: dict, carpeta: str) -> list[str]:
+    render = cargar_motor()
+    slides = slides_motor(pieza)
+    if not render or not slides:
+        return []
+    shutil.rmtree(carpeta, ignore_errors=True)
+    return [str(x) for x in render(slides, carpeta, config=config_motor(perfil))]
+
+
+def poner_firmado(url_firmada: str, ruta: str, tipo: str) -> None:
+    with open(ruta, "rb") as f:
+        datos = f.read()
+    req = urllib.request.Request(url_firmada, data=datos, method="PUT")
+    req.add_header("Content-Type", tipo)
+    req.add_header("x-upsert", "true")
+    with urllib.request.urlopen(req, timeout=120) as r:
+        r.read()
+
+
+def subir_pieza(url: str, token: str, encargo_id: str, ficheros: list[str], poner=poner_firmado) -> list[str]:
+    """Sube los ficheros a la carpeta del coach en Atlas y devuelve sus rutas, para mandarlas en salida.media."""
+    nombres = [os.path.basename(f).lower() for f in ficheros]
+    r = llamar(url, "POST", "/api/fabrica/subida", token=token, cuerpo={"id": encargo_id, "ficheros": nombres})
+    por_nombre = {s["nombre"]: s for s in r.get("subidas", [])}
+    rutas = []
+    for f, n in zip(ficheros, nombres):
+        s = por_nombre.get(n)
+        if not s:
+            raise RuntimeError(f"Atlas no dio dónde subir {n}.")
+        poner(s["url"], f, "image/png" if n.endswith(".png") else "image/jpeg")
+        rutas.append(s["ruta"])
+    return rutas
+
+
 # ── El trabajo ────────────────────────────────────────────────────────────────
 
-def una_pasada(c: dict, escribir=escribir_con_claude) -> int:
+def una_pasada(c: dict, escribir=escribir_con_claude, pintar=pintar_carrusel, subir=subir_pieza) -> int:
     url, token = c["url"], c["token"]
     cola = llamar(url, "GET", "/api/fabrica/cola", token=token).get("encargos", [])
     if not cola:
@@ -197,6 +290,19 @@ def una_pasada(c: dict, escribir=escribir_con_claude) -> int:
             pieza = leer_pieza(escribir(prompt_para(perfil, e)))
             if not pieza:
                 raise RuntimeError("La respuesta no traía la pieza en JSON.")
+            if e.get("formato") == "carrusel":
+                carpeta = os.path.join(DIR_PIEZAS, str(e["id"]))
+                try:
+                    laminas = pintar(pieza, perfil, carpeta)
+                    if laminas:
+                        pieza["media"] = subir(url, token, e["id"], laminas)
+                    else:
+                        print("Sin motor de carruseles: la pieza va solo con el texto.", file=sys.stderr)
+                except Exception as err:  # noqa: BLE001 — sin láminas la pieza sigue valiendo como texto
+                    pieza.pop("media", None)
+                    print(f"No se pudieron pintar o subir las láminas ({err}); va solo con el texto.", file=sys.stderr)
+                finally:
+                    shutil.rmtree(carpeta, ignore_errors=True)
             llamar(url, "POST", "/api/fabrica/devolver", token=token, cuerpo={"id": e["id"], "salida": pieza})
             hechos += 1
             print(f"Hecha: {e.get('formato')} del {e.get('fecha')} · {e.get('tema')}")
