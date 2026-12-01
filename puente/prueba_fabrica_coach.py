@@ -171,6 +171,11 @@ finally:
 src8d = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fabrica_coach.py"), encoding="utf-8").read()
 ok('ThreadingHTTPServer(("127.0.0.1", panel.PORT)' in src8d and 'origen not in permitidos' in src8d and "send_response(403)" in src8d, "el panel escucha solo en local y rechaza POST de otras webs")
 
+# Prueba de punta a punta del 01-12: sin sesión de Claude Code, el coach veía el JSON en bruto.
+crudo = '{"type":"result","is_error":true,"result":"Not logged in · Please run /login","usage":{"budget":0}}'
+ok(fc.motivo_claude(crudo) == fc.SIN_SESION and "{" not in fc.SIN_SESION, "sin sesión de Claude Code, el coach lee qué hacer, no un JSON")
+ok(fc.motivo_claude('{"result": "Límite de uso alcanzado"}') == "Claude Code: Límite de uso alcanzado" and fc.motivo_claude("algo raro").startswith("Claude Code falló"), "otros fallos, con su motivo y sin ruido")
+
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fabrica_coach.py"), encoding="utf-8").read()
 ok('"--tools", ""' in src and '"--restricted"' in src and '"--strict-mcp-config"' in src, "Claude Code se lanza sin herramientas, restringido y sin MCP")
 ok("instagram.com" not in src.lower() and "puente.py" in src and "KAIZEN" in src, "no toca Instagram; dice que no toca la Fábrica de FF360")

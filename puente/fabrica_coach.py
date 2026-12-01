@@ -224,6 +224,23 @@ def leer_pieza(texto: str) -> dict | None:
 
 # ── Claude Code ───────────────────────────────────────────────────────────────
 
+SIN_SESION = "Claude Code no tiene tu sesión en este ordenador. Abre PowerShell, escribe claude y entra con tu cuenta."
+
+
+def motivo_claude(salida: str) -> str:
+    """Lo que se le enseña al coach cuando Claude Code falla: claro, sin el JSON en bruto."""
+    t = salida or ""
+    if "Not logged in" in t or "/login" in t:
+        return SIN_SESION
+    try:
+        r = json.loads(t)
+        if isinstance(r, dict) and r.get("result"):
+            return f"Claude Code: {str(r['result'])[:200]}"
+    except ValueError:
+        pass
+    return f"Claude Code falló: {t.strip()[-200:]}"
+
+
 def escribir_con_claude(prompt: str) -> str:
     """Claude Code del coach, SIN herramientas: solo escribe. La orden va por la entrada estándar (en Windows `claude`
     es un .cmd y las comillas de un argumento largo se rompen)."""
@@ -236,13 +253,13 @@ def escribir_con_claude(prompt: str) -> str:
     r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding="utf-8", errors="replace",
                        timeout=MAX_SEGUNDOS_CLAUDE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if r.returncode != 0:
-        raise RuntimeError(f"Claude Code terminó con error: {(r.stderr or r.stdout)[-300:]}")
+        raise RuntimeError(motivo_claude(r.stdout or r.stderr))
     try:
         salida = json.loads(r.stdout)
     except ValueError:
         return r.stdout
     if salida.get("is_error"):
-        raise RuntimeError(f"Claude Code: {str(salida.get('result'))[:300]}")
+        raise RuntimeError(motivo_claude(r.stdout))
     return str(salida.get("result") or "")
 
 
