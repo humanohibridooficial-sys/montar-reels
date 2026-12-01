@@ -115,6 +115,39 @@ try:
 finally:
     fc.llamar = real
 
+# Fase 8c: un reel con toma se monta en el ordenador y vuelve con reel.mp4; si el montaje falla, vuelve como fallo.
+cv = fc.config_video({"coach": "Ana", "marca": {"color": "#E4572E"}}, "/tmp/x")
+ok(cv["edicion"]["estilo"] == "canon" and cv["cta"]["keyword"] == "" and cv["marca"]["colores"]["primario"] == "#E4572E" and cv["rutas"]["output"] == "/tmp/x", "el editor recibe la marca del coach, estilo canon y sin palabra clave")
+src8c = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fabrica_coach.py"), encoding="utf-8").read()
+ok('"--sin-musica"' in src8c and '"--esqueleto"' in src8c and '"--sin-gates"' in src8c, "sin música inventada y con plan vacío (sin tarjetas que tapen la cara)")
+ok('"-f", "f32le"' in src8c and "WhisperModel" in src8c and 'language="es"' in src8c, "transcribe con faster-whisper y el audio lo saca ffmpeg")
+
+fc.llamar = falsa
+try:
+    llamadas.clear()
+    cola[:] = [{**encargo, "id": "r1", "formato": "reel", "toma": True}]
+    montados = []
+    hechos = fc.una_pasada({"url": "https://atlas", "token": "fab_x"}, escribir=lambda pr: '{"hook": "h", "cuerpo": "c", "cta": "x", "caption": "t"}',
+                           montar=lambda url, token, eid, perfil, carpeta: (montados.append(eid), ["/tmp/reel.mp4"])[1],
+                           subir=lambda url, token, eid, f: [f"P/{eid}/" + os.path.basename(f[0])])
+    dev = [c for (m, r, c) in llamadas if r == "/api/fabrica/devolver"]
+    ok(hechos == 1 and montados == ["r1"] and dev[0]["salida"]["media"] == ["P/r1/reel.mp4"], "un reel con toma vuelve con su reel.mp4")
+
+    llamadas.clear()
+    def montar_roto(*a):
+        raise RuntimeError("Falta ffmpeg.")
+    hechos = fc.una_pasada({"url": "https://atlas", "token": "fab_x"}, escribir=lambda pr: '{"hook": "h", "cuerpo": "c", "cta": "x", "caption": "t"}', montar=montar_roto)
+    dev = [c for (m, r, c) in llamadas if r == "/api/fabrica/devolver"]
+    ok(hechos == 0 and "ffmpeg" in dev[0].get("error", ""), "si el montaje falla, el reel vuelve como fallo con el motivo (el coach esperaba un vídeo)")
+
+    llamadas.clear()
+    cola[:] = [{**encargo, "id": "r2", "formato": "reel", "toma": False}]
+    hechos = fc.una_pasada({"url": "https://atlas", "token": "fab_x"}, escribir=lambda pr: '{"hook": "h", "cuerpo": "c", "cta": "x", "caption": "t"}', montar=montar_roto)
+    dev = [c for (m, r, c) in llamadas if r == "/api/fabrica/devolver"]
+    ok(hechos == 1 and "media" not in dev[0]["salida"], "un reel sin toma sigue siendo solo el guion")
+finally:
+    fc.llamar = real
+
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fabrica_coach.py"), encoding="utf-8").read()
 ok('"--tools", ""' in src and '"--restricted"' in src and '"--strict-mcp-config"' in src, "Claude Code se lanza sin herramientas, restringido y sin MCP")
 ok("instagram.com" not in src.lower() and "puente.py" in src and "KAIZEN" in src, "no toca Instagram; dice que no toca la Fábrica de FF360")
