@@ -128,13 +128,13 @@ try:
     cola[:] = [{**encargo, "id": "r1", "formato": "reel", "toma": True}]
     montados = []
     hechos = fc.una_pasada({"url": "https://atlas", "token": "fab_x"}, escribir=lambda pr: '{"hook": "h", "cuerpo": "c", "cta": "x", "caption": "t"}',
-                           montar=lambda url, token, eid, perfil, carpeta: (montados.append(eid), ["/tmp/reel.mp4"])[1],
+                           montar=lambda url, token, eid, perfil, carpeta, **kw: (montados.append(eid), ["/tmp/reel.mp4"])[1],
                            subir=lambda url, token, eid, f: [f"P/{eid}/" + os.path.basename(f[0])])
     dev = [c for (m, r, c) in llamadas if r == "/api/fabrica/devolver"]
     ok(hechos == 1 and montados == ["r1"] and dev[0]["salida"]["media"] == ["P/r1/reel.mp4"], "un reel con toma vuelve con su reel.mp4")
 
     llamadas.clear()
-    def montar_roto(*a):
+    def montar_roto(*a, **kw):
         raise RuntimeError("Falta ffmpeg.")
     hechos = fc.una_pasada({"url": "https://atlas", "token": "fab_x"}, escribir=lambda pr: '{"hook": "h", "cuerpo": "c", "cta": "x", "caption": "t"}', montar=montar_roto)
     dev = [c for (m, r, c) in llamadas if r == "/api/fabrica/devolver"]
@@ -147,6 +147,29 @@ try:
     ok(hechos == 1 and "media" not in dev[0]["salida"], "un reel sin toma sigue siendo solo el guion")
 finally:
     fc.llamar = real
+
+# Fase 8d: el panel en vivo, solo si el coach lo activa, y sin frenar nada.
+ok("1. Uno\nsub" in fc.texto_pieza({"slides": [{"titular": "[[Uno]]", "subtexto": "sub"}]}) and fc.texto_pieza({"hook": "h", "cuerpo": "c"}) == "h\n\nc", "el guion del panel sale limpio de marcas")
+fc.llamar = falsa
+try:
+    avisos, abiertos = [], []
+    llamadas.clear()
+    cola[:] = [dict(encargo)]
+    perfil["panel"] = True
+    hechos = fc.una_pasada({"url": "https://atlas", "token": "fab_x"}, escribir=lambda pr: '{"slides": [{"titular": "t", "subtexto": "s"}], "caption": "c"}',
+                           pintar=lambda pieza, perfil, carpeta: [], panel=lambda: (abiertos.append(1), True)[1], avisar=lambda *a: avisos.append(a[0]))
+    ok(hechos == 1 and abiertos == [1] and avisos[:3] == ["reset", "guion", "carrusel"] and avisos[-1] == "nota", "con el panel activado: arranca y anuncia tema, guion, carrusel y que está lista")
+
+    avisos.clear(); abiertos.clear()
+    perfil["panel"] = False
+    hechos = fc.una_pasada({"url": "https://atlas", "token": "fab_x"}, escribir=lambda pr: '{"slides": [{"titular": "t", "subtexto": "s"}], "caption": "c"}',
+                           pintar=lambda pieza, perfil, carpeta: [], panel=lambda: (abiertos.append(1), True)[1], avisar=lambda *a: avisos.append(a[0]))
+    ok(hechos == 1 and abiertos == [] and avisos == [], "sin activarlo en Atlas, ni se abre ni se anuncia nada")
+finally:
+    fc.llamar = real
+    perfil.pop("panel", None)
+src8d = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fabrica_coach.py"), encoding="utf-8").read()
+ok('ThreadingHTTPServer(("127.0.0.1", panel.PORT)' in src8d and 'origen not in permitidos' in src8d and "send_response(403)" in src8d, "el panel escucha solo en local y rechaza POST de otras webs")
 
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fabrica_coach.py"), encoding="utf-8").read()
 ok('"--tools", ""' in src and '"--restricted"' in src and '"--strict-mcp-config"' in src, "Claude Code se lanza sin herramientas, restringido y sin MCP")

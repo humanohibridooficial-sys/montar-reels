@@ -11,7 +11,10 @@ el motor o Pillow, la pieza vuelve solo con el texto, como antes.
 Fase 8c (30-11): un reel con la toma del coach se MONTA aquí: la baja de Atlas, la transcribe con faster-whisper (el
 audio lo saca ffmpeg), la corta y le pone subtítulos con el editor de La Fábrica de Nino (~/.fabrica-coach/motor/video,
 estilo canon, SIN tarjetas ni música inventadas) y sube reel.mp4. Si el montaje falla, el encargo vuelve como fallo con el
-motivo (el coach esperaba un vídeo). Instagram, nunca: este programa no publica nada;
+motivo (el coach esperaba un vídeo).
+Fase 8d (01-12): si el coach activa "Ver mi Fábrica trabajando" en Atlas, se abre el Panel EN VIVO de Nino
+(~/.fabrica-coach/motor/panel, solo 127.0.0.1, POST solo desde el propio panel) y cada paso se anuncia con su show.py:
+tema, guion, las láminas mientras se pintan y el reel mientras se monta. Instagram, nunca: este programa no publica nada;
 programar lo decide el coach en Atlas con su clic.
 
 No toca nada de la Fábrica de FF360 de Luismi (puente.py, KAIZEN.md, ~/.fabrica): es un camino aparte.
@@ -20,11 +23,16 @@ Uso:
     python fabrica_coach.py --emparejar ABCD-EFGH [--nombre "Portátil"]   # una vez
     python fabrica_coach.py --una                                          # una pasada y sale
     python fabrica_coach.py                                                # bucle (cada 2 minutos)
+    python fabrica_coach.py --panel                                        # (lo lanza el propio puente) el panel en vivo
 Solo biblioteca estándar.
 """
 from __future__ import annotations
 
 import argparse
+import importlib.util
+import socket
+import threading
+import webbrowser
 import json
 import os
 import re
@@ -50,6 +58,10 @@ FONDO, TINTA = "#111318", "#F4F5F7"
 DIR_VIDEO = os.path.join(DIR_MOTOR, "video", "skills")
 MAX_SEGUNDOS_MONTAJE = 1800
 MODELO_WHISPER = "small"
+DIR_PANEL = os.path.join(DIR_MOTOR, "panel", "scripts")
+DIR_SHOW = os.path.join(DIR_CONFIG, "panel")
+PUERTO_PANEL = 4850
+_PANEL = {"abierto": False}
 
 
 # ── Configuración ─────────────────────────────────────────────────────────────
@@ -188,6 +200,16 @@ def slides_motor(pieza: dict) -> list:
     return out
 
 
+def texto_pieza(pieza: dict) -> str:
+    """El guion legible para el panel (sin las marcas [[ ]] del color)."""
+    limpio = lambda t: re.sub(r"\[\[|\]\]", "", str(t or ""))  # noqa: E731
+    if pieza.get("slides"):
+        partes = [f"{i + 1}. {limpio(x.get('titular'))}\n{limpio(x.get('subtexto'))}" for i, x in enumerate(pieza["slides"])]
+    else:
+        partes = [limpio(pieza.get(k)) for k in ("hook", "cuerpo", "cta")]
+    return "\n\n".join(p for p in partes if p.strip())
+
+
 def leer_pieza(texto: str) -> dict | None:
     """El JSON de la respuesta de Claude, aunque venga con texto o ``` alrededor."""
     m = re.search(r"\{[\s\S]*\}", texto or "")
@@ -316,7 +338,8 @@ def _correr(args: list[str], env: dict) -> None:
         raise RuntimeError(f"{os.path.basename(args[1])}: {(r.stderr or r.stdout)[-300:]}")
 
 
-def montar_toma(url: str, token: str, encargo_id: str, perfil: dict, carpeta: str, transcribir=transcribir, correr=_correr) -> list[str]:
+def montar_toma(url: str, token: str, encargo_id: str, perfil: dict, carpeta: str, transcribir=transcribir, correr=_correr,
+                al_proyecto=None) -> list[str]:
     """Baja la toma, la monta con el editor de Nino y devuelve [reel.mp4] listo para subir."""
     if not os.path.isdir(DIR_VIDEO):
         raise RuntimeError("Falta el editor de vídeo. Vuelve a pegar el comando de instalación de Ajustes > Tu Fábrica.")
@@ -342,6 +365,8 @@ def montar_toma(url: str, token: str, encargo_id: str, perfil: dict, carpeta: st
     py = sys.executable
     correr([py, os.path.join(DIR_VIDEO, "edicion-video", "scripts", "intake.py"), "--raw", toma, "--words", wp, "--out", proj, "--slug", "reel"], env)
     # Plan vacío a propósito: sin él, el editor inventa tarjetas con las cifras que oye y las deja tapando la cara.
+    if al_proyecto:
+        al_proyecto(proj)
     correr([py, os.path.join(DIR_VIDEO, "fabrica-core", "scripts", "plan_visual.py"), "--project", proj, "--esqueleto"], env)
     correr([py, os.path.join(DIR_VIDEO, "edicion-video", "scripts", "editar.py"), "--project", proj, "--estilo", "canon",
             "--sin-gates", "--sin-musica", "--sw"], env)
@@ -353,14 +378,87 @@ def montar_toma(url: str, token: str, encargo_id: str, perfil: dict, carpeta: st
     return [reel]
 
 
+# ── Panel en vivo (fase 8d) ───────────────────────────────────────────────────
+
+def _env_panel() -> dict:
+    return dict(os.environ, FABRICA_PANEL_DIR=DIR_SHOW, FABRICA_PANEL_PUERTO=str(PUERTO_PANEL),
+                FABRICA_PANEL_SIN_ABRIR="1", PYTHONIOENCODING="utf-8")
+
+
+def servir_panel() -> int:
+    """El panel de Nino, solo en 127.0.0.1 y aceptando POST únicamente desde su propia página: una web cualquiera que
+    el coach tenga abierta podría mandar peticiones a localhost (el panel original solo mira la IP)."""
+    os.environ.update(_env_panel())
+    from http.server import ThreadingHTTPServer
+    spec = importlib.util.spec_from_file_location("panel", os.path.join(DIR_PANEL, "panel.py"))
+    sys.argv = sys.argv[:1]
+    panel = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(panel)
+    original = panel.H.do_POST
+    permitidos = {f"http://localhost:{panel.PORT}", f"http://127.0.0.1:{panel.PORT}"}
+
+    def do_post(self):
+        origen = self.headers.get("Origin")
+        if origen is not None and origen not in permitidos:
+            self.send_response(403)
+            return self.end_headers()
+        return original(self)
+
+    panel.H.do_POST = do_post
+    threading.Thread(target=panel.vigilar, daemon=True).start()
+    panel.SRV[0] = ThreadingHTTPServer(("127.0.0.1", panel.PORT), panel.H)
+    panel.SRV[0].serve_forever()
+    return 0
+
+
+def _panel_vivo() -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", PUERTO_PANEL), timeout=1):
+            return True
+    except OSError:
+        return False
+
+
+def asegurar_panel(abrir=webbrowser.open) -> bool:
+    """Arranca el panel si no está y lo abre en el navegador una vez por sesión. Si algo falla, se sigue sin panel."""
+    if not os.path.exists(os.path.join(DIR_PANEL, "panel.py")):
+        return False
+    if not _panel_vivo():
+        subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), "--panel"], env=_env_panel(),
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        for _ in range(20):
+            if _panel_vivo():
+                break
+            time.sleep(0.25)
+    if not _panel_vivo():
+        return False
+    if not _PANEL["abierto"]:
+        _PANEL["abierto"] = True
+        abrir(f"http://localhost:{PUERTO_PANEL}")
+    return True
+
+
+def aviso(*args: str) -> None:
+    """Le cuenta al panel lo que está pasando (show.py). Nunca frena el trabajo."""
+    try:
+        subprocess.run([sys.executable, os.path.join(DIR_PANEL, "show.py"), *args], env=_env_panel(), capture_output=True,
+                       timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except Exception:  # noqa: BLE001 — el panel es un extra
+        pass
+
+
 # ── El trabajo ────────────────────────────────────────────────────────────────
 
-def una_pasada(c: dict, escribir=escribir_con_claude, pintar=pintar_carrusel, subir=subir_pieza, montar=montar_toma) -> int:
+def una_pasada(c: dict, escribir=escribir_con_claude, pintar=pintar_carrusel, subir=subir_pieza, montar=montar_toma,
+               panel=asegurar_panel, avisar=aviso) -> int:
     url, token = c["url"], c["token"]
     cola = llamar(url, "GET", "/api/fabrica/cola", token=token).get("encargos", [])
     if not cola:
         return 0
     perfil = llamar(url, "GET", "/api/fabrica/perfil", token=token)
+    con_panel = bool(perfil.get("panel")) and panel()
+    if not con_panel:
+        avisar = lambda *a: None  # noqa: E731
     hechos = 0
     for e in cola[:POR_PASADA]:
         try:
@@ -369,14 +467,26 @@ def una_pasada(c: dict, escribir=escribir_con_claude, pintar=pintar_carrusel, su
             if err.estado == 409:
                 continue  # otro ordenador del coach se lo llevó
             raise
+        carpeta = os.path.join(DIR_PIEZAS, str(e["id"]))
+        if con_panel:
+            # La pieza anterior se queda en el panel hasta que empieza esta; luego se borra.
+            shutil.rmtree(DIR_PIEZAS, ignore_errors=True)
         try:
+            avisar("reset", f"{'Reel' if e.get('formato') == 'reel' else 'Carrusel'}: {e.get('tema') or ''}")
             pieza = leer_pieza(escribir(prompt_para(perfil, e)))
             if not pieza:
                 raise RuntimeError("La respuesta no traía la pieza en JSON.")
+            if con_panel:
+                os.makedirs(carpeta, exist_ok=True)
+                guion = os.path.join(carpeta, "guion.md")
+                with open(guion, "w", encoding="utf-8") as f:
+                    f.write(texto_pieza(pieza))
+                avisar("guion", guion)
             if e.get("formato") == "carrusel":
-                carpeta = os.path.join(DIR_PIEZAS, str(e["id"]))
+                laminas_dir = os.path.join(carpeta, "carrusel")
                 try:
-                    laminas = pintar(pieza, perfil, carpeta)
+                    avisar("carrusel", laminas_dir)
+                    laminas = pintar(pieza, perfil, laminas_dir)
                     if laminas:
                         pieza["media"] = subir(url, token, e["id"], laminas)
                     else:
@@ -384,16 +494,12 @@ def una_pasada(c: dict, escribir=escribir_con_claude, pintar=pintar_carrusel, su
                 except Exception as err:  # noqa: BLE001 — sin láminas la pieza sigue valiendo como texto
                     pieza.pop("media", None)
                     print(f"No se pudieron pintar o subir las láminas ({err}); va solo con el texto.", file=sys.stderr)
-                finally:
-                    shutil.rmtree(carpeta, ignore_errors=True)
             if e.get("formato") == "reel" and e.get("toma"):
-                carpeta = os.path.join(DIR_PIEZAS, str(e["id"]))
-                try:
-                    print(f"Montando la toma: {e.get('tema')} (unos minutos)")
-                    pieza["media"] = subir(url, token, e["id"], montar(url, token, e["id"], perfil, carpeta))
-                finally:
-                    shutil.rmtree(carpeta, ignore_errors=True)
+                print(f"Montando la toma: {e.get('tema')} (unos minutos)")
+                video = montar(url, token, e["id"], perfil, os.path.join(carpeta, "video"), al_proyecto=lambda pr: avisar("reel", pr))
+                pieza["media"] = subir(url, token, e["id"], video)
             llamar(url, "POST", "/api/fabrica/devolver", token=token, cuerpo={"id": e["id"], "salida": pieza})
+            avisar("nota", "Fábrica|Lista en Atlas: revísala y prográmala cuando quieras.")
             hechos += 1
             print(f"Hecha: {e.get('formato')} del {e.get('fecha')} · {e.get('tema')}")
         except Exception as err:  # noqa: BLE001 — el fallo de una pieza se le cuenta al coach y no para las demás
@@ -403,6 +509,9 @@ def una_pasada(c: dict, escribir=escribir_con_claude, pintar=pintar_carrusel, su
             except ErrorAtlas:
                 pass
             print(f"Falló: {e.get('tema')} · {msg}", file=sys.stderr)
+        finally:
+            if not con_panel:
+                shutil.rmtree(carpeta, ignore_errors=True)
     return hechos
 
 
@@ -428,7 +537,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--nombre", default=os.environ.get("COMPUTERNAME") or "Mi ordenador")
     p.add_argument("--url", default=URL_POR_DEFECTO)
     p.add_argument("--una", action="store_true", help="Una pasada y sale")
+    p.add_argument("--panel", action="store_true", help=argparse.SUPPRESS)
     a = p.parse_args(argv)
+    if a.panel:
+        return servir_panel()
     try:
         if a.emparejar:
             emparejar(a.emparejar, a.url, a.nombre)
