@@ -7,7 +7,11 @@ v1 (decisión de Luismi, 29-11): texto y carruseles. Claude Code se lanza SIN he
 ficheros ni abre nada; solo escribe a partir del perfil del coach (cliente ideal, ángulos, voz, negocio) y del encargo.
 Fase 8b (30-11): el carrusel se PINTA aquí con el motor de La Fábrica de Nino Duque (MIT, ~/.fabrica-coach/motor/
 scripts/carrusel_engine.py, solo Pillow, con Anton y Poppins de licencia OFL en motor/assets/fuentes) con la marca del coach, y las láminas se suben a su carpeta privada de Atlas. Si falta
-el motor o Pillow, la pieza vuelve solo con el texto, como antes. Instagram, nunca: este programa no publica nada;
+el motor o Pillow, la pieza vuelve solo con el texto, como antes.
+Fase 8c (30-11): un reel con la toma del coach se MONTA aquí: la baja de Atlas, la transcribe con faster-whisper (el
+audio lo saca ffmpeg), la corta y le pone subtítulos con el editor de La Fábrica de Nino (~/.fabrica-coach/motor/video,
+estilo canon, SIN tarjetas ni música inventadas) y sube reel.mp4. Si el montaje falla, el encargo vuelve como fallo con el
+motivo (el coach esperaba un vídeo). Instagram, nunca: este programa no publica nada;
 programar lo decide el coach en Atlas con su clic.
 
 No toca nada de la Fábrica de FF360 de Luismi (puente.py, KAIZEN.md, ~/.fabrica): es un camino aparte.
@@ -43,6 +47,9 @@ DIR_PYLIB = os.path.join(DIR_CONFIG, "pylib")
 DIR_PIEZAS = os.path.join(DIR_CONFIG, "piezas")
 # Fondo oscuro y tinta clara fijos; el color del coach va de acento (en la palabra marcada con [[ ]] de cada titular).
 FONDO, TINTA = "#111318", "#F4F5F7"
+DIR_VIDEO = os.path.join(DIR_MOTOR, "video", "skills")
+MAX_SEGUNDOS_MONTAJE = 1800
+MODELO_WHISPER = "small"
 
 
 # ── Configuración ─────────────────────────────────────────────────────────────
@@ -245,13 +252,16 @@ def pintar_carrusel(pieza: dict, perfil: dict, carpeta: str) -> list[str]:
     return [str(x) for x in render(slides, carpeta, config=config_motor(perfil))]
 
 
+TIPOS = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".mp4": "video/mp4", ".mov": "video/quicktime"}
+
+
 def poner_firmado(url_firmada: str, ruta: str, tipo: str) -> None:
     with open(ruta, "rb") as f:
         datos = f.read()
     req = urllib.request.Request(url_firmada, data=datos, method="PUT")
     req.add_header("Content-Type", tipo)
     req.add_header("x-upsert", "true")
-    with urllib.request.urlopen(req, timeout=120) as r:
+    with urllib.request.urlopen(req, timeout=900) as r:
         r.read()
 
 
@@ -265,14 +275,87 @@ def subir_pieza(url: str, token: str, encargo_id: str, ficheros: list[str], pone
         s = por_nombre.get(n)
         if not s:
             raise RuntimeError(f"Atlas no dio dónde subir {n}.")
-        poner(s["url"], f, "image/png" if n.endswith(".png") else "image/jpeg")
+        poner(s["url"], f, TIPOS.get(os.path.splitext(n)[1], "application/octet-stream"))
         rutas.append(s["ruta"])
     return rutas
 
 
+# ── Montar la toma (fase 8c) ──────────────────────────────────────────────────
+
+def config_video(perfil: dict, salida: str) -> dict:
+    """El config.json que lee el editor (FABRICA_CONFIG): la marca del coach, estilo canon, sin palabra clave ni música."""
+    c = config_motor(perfil)
+    c.update({"version": 1, "cta": {"keyword": ""}, "edicion": {"estilo": "canon"}, "rutas": {"output": salida}, "stack": {}})
+    c["marca"]["idiomas"] = ["es"]
+    return c
+
+
+def bajar(url_firmada: str, destino: str) -> None:
+    with urllib.request.urlopen(url_firmada, timeout=900) as r, open(destino, "wb") as f:
+        shutil.copyfileobj(r, f, 1024 * 1024)
+
+
+def transcribir(toma: str) -> list[dict]:
+    """Palabras con sus tiempos. El audio lo decodifica ffmpeg (sin depender de PyAV); faster-whisper sale de pylib."""
+    if os.path.isdir(DIR_PYLIB) and DIR_PYLIB not in sys.path:
+        sys.path.insert(0, DIR_PYLIB)
+    import numpy as np
+    from faster_whisper import WhisperModel
+    pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", toma, "-ac", "1", "-ar", "16000", "-f", "f32le", "-"],
+                         capture_output=True, check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+    modelo = WhisperModel(MODELO_WHISPER, device="cpu", compute_type="int8")
+    segs, _ = modelo.transcribe(np.frombuffer(pcm, dtype=np.float32), language="es", word_timestamps=True)
+    return [{"word": w.word.strip(), "start": round(w.start, 3), "end": round(w.end, 3)}
+            for sg in segs for w in (sg.words or []) if w.word.strip()]
+
+
+def _correr(args: list[str], env: dict) -> None:
+    r = subprocess.run(args, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       timeout=MAX_SEGUNDOS_MONTAJE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if r.returncode != 0:
+        raise RuntimeError(f"{os.path.basename(args[1])}: {(r.stderr or r.stdout)[-300:]}")
+
+
+def montar_toma(url: str, token: str, encargo_id: str, perfil: dict, carpeta: str, transcribir=transcribir, correr=_correr) -> list[str]:
+    """Baja la toma, la monta con el editor de Nino y devuelve [reel.mp4] listo para subir."""
+    if not os.path.isdir(DIR_VIDEO):
+        raise RuntimeError("Falta el editor de vídeo. Vuelve a pegar el comando de instalación de Ajustes > Tu Fábrica.")
+    if not shutil.which("ffmpeg"):
+        raise RuntimeError("Falta ffmpeg. Vuelve a pegar el comando de instalación de Ajustes > Tu Fábrica.")
+    shutil.rmtree(carpeta, ignore_errors=True)
+    os.makedirs(carpeta)
+    d = llamar(url, "GET", f"/api/fabrica/toma?id={encargo_id}", token=token)
+    toma = os.path.join(carpeta, d.get("nombre") or "toma.mp4")
+    bajar(d["url"], toma)
+    palabras = transcribir(toma)
+    if len(palabras) < 3:
+        raise RuntimeError("En la toma no se entiende lo que dices: revisa que tenga voz.")
+    wp = os.path.join(carpeta, "words.json")
+    with open(wp, "w", encoding="utf-8") as f:
+        json.dump(palabras, f, ensure_ascii=False)
+    cfgp = os.path.join(carpeta, "config.json")
+    with open(cfgp, "w", encoding="utf-8") as f:
+        json.dump(config_video(perfil, carpeta), f, ensure_ascii=False)
+    env = dict(os.environ, FABRICA_CONFIG=cfgp, PYTHONIOENCODING="utf-8",
+               PYTHONPATH=os.pathsep.join(x for x in [DIR_PYLIB, os.environ.get("PYTHONPATH", "")] if x))
+    proj = os.path.join(carpeta, "proyecto")
+    py = sys.executable
+    correr([py, os.path.join(DIR_VIDEO, "edicion-video", "scripts", "intake.py"), "--raw", toma, "--words", wp, "--out", proj, "--slug", "reel"], env)
+    # Plan vacío a propósito: sin él, el editor inventa tarjetas con las cifras que oye y las deja tapando la cara.
+    correr([py, os.path.join(DIR_VIDEO, "fabrica-core", "scripts", "plan_visual.py"), "--project", proj, "--esqueleto"], env)
+    correr([py, os.path.join(DIR_VIDEO, "edicion-video", "scripts", "editar.py"), "--project", proj, "--estilo", "canon",
+            "--sin-gates", "--sin-musica", "--sw"], env)
+    finales = sorted(os.path.join(proj, "final", n) for n in os.listdir(os.path.join(proj, "final")) if n.lower().endswith(".mp4"))
+    if not finales:
+        raise RuntimeError("El editor no dejó el vídeo final.")
+    reel = os.path.join(carpeta, "reel.mp4")
+    shutil.copyfile(finales[0], reel)
+    return [reel]
+
+
 # ── El trabajo ────────────────────────────────────────────────────────────────
 
-def una_pasada(c: dict, escribir=escribir_con_claude, pintar=pintar_carrusel, subir=subir_pieza) -> int:
+def una_pasada(c: dict, escribir=escribir_con_claude, pintar=pintar_carrusel, subir=subir_pieza, montar=montar_toma) -> int:
     url, token = c["url"], c["token"]
     cola = llamar(url, "GET", "/api/fabrica/cola", token=token).get("encargos", [])
     if not cola:
@@ -301,6 +384,13 @@ def una_pasada(c: dict, escribir=escribir_con_claude, pintar=pintar_carrusel, su
                 except Exception as err:  # noqa: BLE001 — sin láminas la pieza sigue valiendo como texto
                     pieza.pop("media", None)
                     print(f"No se pudieron pintar o subir las láminas ({err}); va solo con el texto.", file=sys.stderr)
+                finally:
+                    shutil.rmtree(carpeta, ignore_errors=True)
+            if e.get("formato") == "reel" and e.get("toma"):
+                carpeta = os.path.join(DIR_PIEZAS, str(e["id"]))
+                try:
+                    print(f"Montando la toma: {e.get('tema')} (unos minutos)")
+                    pieza["media"] = subir(url, token, e["id"], montar(url, token, e["id"], perfil, carpeta))
                 finally:
                     shutil.rmtree(carpeta, ignore_errors=True)
             llamar(url, "POST", "/api/fabrica/devolver", token=token, cuerpo={"id": e["id"], "salida": pieza})
