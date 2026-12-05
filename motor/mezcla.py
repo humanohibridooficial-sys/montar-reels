@@ -116,6 +116,12 @@ FIJOS = {'SFX-P-subida.wav', 'SFX-pop.wav', 'SFX-tic.wav', 'SFX-P-tic.wav'}
 E = [_sin_tapar(f, t, g, f in MOVIBLES) if f in MOVIBLES | FIJOS else (f, t, g) for f, t, g in E]
 E = sorted(E, key=lambda e: e[1])
 
+_ebu = subprocess.run(['ffmpeg', '-hide_banner', '-nostats', '-i', str(P / 'assets/voice.wav'), '-af', 'ebur128', '-f', 'null', '-'],
+                      capture_output=True, text=True, encoding='utf-8', errors='replace').stderr
+VOZ_LUFS = float([l for l in _ebu.splitlines() if l.strip().startswith('I:')][-1].split()[1])
+VOZ_GANANCIA = round(max(-6.0, min(15.0, -20.0 - VOZ_LUFS)), 1)
+print(f'voz {VOZ_LUFS} LUFS -> {VOZ_GANANCIA:+} dB')
+
 ins = ['-i', sys.argv[1], '-i', str(P / 'assets/voice.wav'),
        *(['-ss', str(MUSICA_DESDE), '-i', str(MUSICA)] if MUSICA else ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo'])]
 for f, _, _ in E:
@@ -129,7 +135,11 @@ fc = [
      f'equalizer=f=1200:t=o:w=1.4:g=-5,equalizer=f=3000:t=o:w=1.2:g=-3,'
      f"lowpass=f=700:enable='between(t,{byn[0]},{byn[1]})',{CAIDA}afade=t=out:st={LEN - 0.8}:d=0.8[mus]") if MUSICA else
     f'[2:a]atrim=0:{LEN},asetpts=PTS-STARTPTS[mus]',   # sin música: silencio, para que el resto del grafo no cambie
-    '[1:a]asplit=2[voz][sc]',
+    # 05-12 Luismi (d045): "hay partes que no se me oye". La voz entraba tal cual (-33 LUFS en d045) y la música (~-29)
+    # quedaba por encima; el ducking (umbral 0.04) ni se enteraba. Se nivela la voz a -20 LUFS con presencia y algo de
+    # compresión antes de mezclar: así la música queda ~10 dB bajo ella, como dice la cabecera, y el ducking actúa.
+    f'[1:a]volume={VOZ_GANANCIA}dB,highpass=f=90,equalizer=f=3200:t=q:w=1.2:g=3,'
+    'acompressor=threshold=-24dB:ratio=2.5:attack=5:release=120:makeup=1.6,asplit=2[voz][sc]',   # makeup es factor lineal: 1.6 = +4 dB, lo que el compresor le quitaba (revisor d046)
     '[mus][sc]sidechaincompress=threshold=0.04:ratio=3:attack=20:release=350:makeup=1[musd]',
 ]
 for i, (f, t, g) in enumerate(E):
