@@ -1115,12 +1115,19 @@ def orden_maquina(accion: str, tipo: str, carpeta: str, fabrica: str = NINO) -> 
         "pdf": f"el PDF guia.pdf: escribe {carpeta}/montar_pdf.py, que lo monte importando agencia_design.py de "
                f"{fabrica}/skills/pdf-lead-magnet/assets, lánzalo y pásale qa_gates.py",
     }[tipo]
+    # 07-12: solo se permite lanzar cada script con PY_PIL y su ruta completa (herramientas_maquina); sin decírselo,
+    # Nino probaba `python3 ~/...`, se le denegaba y la pieza se quedaba sin láminas ni gates.
+    comandos = [f"{PY_PIL} {fabrica}/skills/{s}" for s in SCRIPTS_MAQUINA[tipo]]
+    if tipo == "pdf":
+        comandos.append(f"{PY_PIL} {carpeta}/montar_pdf.py")
+    como = ("Los scripts se lanzan solo así, con este Python y la ruta completa, y detrás sus argumentos (cualquier otra "
+            "forma, con otro Python o una ruta con ~, se deniega): " + "; ".join(f"`{c}`" for c in comandos) + ". ")
     return comun + (
         f"Ahora toca hacer la pieza entera: sigue {fabrica}/skills/{t['skill']}/SKILL.md, con su método y sus gates tal "
         f"cual. La idea elegida (ángulo, gancho y su prueba) está en el pedido; si trae motivo, es lo que hay que "
-        f"cambiar de la versión anterior. Haz {que}. Aquí no hay web: todo sale de la idea, su prueba y la marca. "
+        f"cambiar de la versión anterior. Haz {que}. {como}Aquí no hay web: todo sale de la idea, su prueba y la marca. "
         f"Entrega {carpeta}/pieza.json con la forma {{titulo, guion, caption, descripcion, fuentes: [url y dato], "
-        "archivos: [nombres de los ficheros de la carpeta que van con la pieza], gates: {pasa: true o false, notas: "
+        "archivos: [solo los .png, .jpg o .pdf de la carpeta que van con la pieza, nunca los .json], gates: {pasa: true o false, notas: "
         "[qué falla, si no pasa]}}. gates es el resultado de los gates de la skill, sin maquillar: si no pasa, dilo y "
         "por qué. Acaba con una línea RESUMEN: qué pieza y si pasa los gates."
     )

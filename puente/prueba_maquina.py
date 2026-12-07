@@ -61,6 +61,21 @@ for a in ("ideas", "pieza"):
        f"orden de {a}: Nino puro, con el avatar y las reglas fijas de Kaizen")
     ok("/.fabrica/KAIZEN.md" not in o and "/.fabrica/config" not in o, f"orden de {a}: nunca KAIZEN.md entero ni la config de FF360(K)")
     ok('"' not in o, f"orden de {a}: sin comillas dobles (el puente las cambia, pero mejor que no haya)")
+# 07-12: el carrusel de Atlas se quedó sin láminas porque la orden no decía con qué Python lanzar los scripts y solo
+# se permite ese (herramientas_maquina); Nino probó `python3 ~/...` y se le denegó cuatro veces. La orden de la pieza
+# tiene que llevar, para cada script permitido, el comando exacto que casa con su permiso.
+for fab in (puente.NINO, puente.ATLAS):
+    for tipo, scripts in puente.SCRIPTS_MAQUINA.items():
+        o = puente.orden_maquina("pieza", tipo, carpeta, fab)
+        permisos = puente.herramientas_maquina("pieza", tipo, carpeta, fab)
+        for s in scripts:
+            cmd = f"{puente.PY_PIL} {fab}/skills/{s}"
+            ok(cmd in o and f"Bash({cmd} *)" in permisos, f"pieza {tipo} ({os.path.basename(fab)}): la orden da el comando que su permiso deja, {s}")
+    o = puente.orden_maquina("pieza", "pdf", carpeta, fab)
+    ok(f"{puente.PY_PIL} {carpeta}/montar_pdf.py" in o, f"pieza pdf ({os.path.basename(fab)}): y el del montador")
+ok("python3" not in puente.orden_maquina("pieza", "carrusel", carpeta, puente.ATLAS), "control: la orden no sugiere python3")
+# 07-12: Nino puso slides.json en `archivos` y la subida lo rechazó (ARCHIVO_MAQUINA solo deja png, jpg y pdf).
+ok("nunca los .json" in puente.orden_maquina("pieza", "carrusel", carpeta, puente.ATLAS), "pieza: en archivos, solo png, jpg o pdf")
 ok("investigacion-viral" in puente.orden_maquina("ideas", "pdf", carpeta), "ideas: con investigacion-viral")
 ok("pdf-lead-magnet" in puente.orden_maquina("pieza", "pdf", carpeta) and "guia.pdf" in puente.orden_maquina("pieza", "pdf", carpeta), "pieza pdf: su skill y su fichero")
 
