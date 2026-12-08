@@ -220,7 +220,10 @@ JS = '''
     // 30-10 Luismi: el subtítulo "se mueve como ondulándose": cada bloque saltaba (y 16 y rebote). Ahora la línea blanca
     // solo aparece; el único golpe es el de la palabra dorada.
     // 15-11: el bloque que arranca en el fotograma 0 sale entero, sin fundido (el fotograma 1 salía a medias).
-    if (t0 < 0.02) el.style.opacity = 1; else tl.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.06, ease: 'none', immediateRender: false }, t0);
+    // 08-12 (marca9): un bloque de menos de 0,07 s acababa el fundido después de su set a 0 y se quedaba pegado hasta el final.
+    if (t0 < 0.02) el.style.opacity = 1;
+    else if (t1 - t0 < 0.07) tl.set(el, { opacity: 1 }, t0);
+    else tl.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.06, ease: 'none', immediateRender: false }, t0);
     tl.set(el, { opacity: 0 }, t1);
     if (ki >= 0) tl.fromTo(el.querySelector('.l2'), { scale: 0.88 }, { scale: 1, duration: 0.14, ease: 'power2.out', immediateRender: false }, t0);
   });
