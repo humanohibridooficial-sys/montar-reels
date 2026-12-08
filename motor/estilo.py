@@ -129,6 +129,8 @@ JS = '''
   const $id = (x) => document.getElementById(x);
   const tw = $id('talkwrap');
   PLAN.zoom.forEach(([t, z]) => tl.set(tw, { scale: z }, t));
+  // 01-12 (revisor grada30): un set en 0 no pinta el fotograma 0; salía a escala 1,0 y en 33 ms saltaba a zoom0.
+  if (PLAN.zoom.length && PLAN.zoom[0][0] < 0.02) tw.style.transform = `scale(${PLAN.zoom[0][1]})`;
   tl.set(tw, { filter: 'grayscale(1) contrast(1.1)' }, PLAN.byn[0]).set(tw, { filter: 'none' }, PLAN.byn[1]);
   PLAN.spans.forEach(([k, t0, t1, c]) => {
     const el = $id('t-' + k);
@@ -142,6 +144,7 @@ JS = '''
     else tl.set(el, { opacity: 1 }, t0).fromTo(el, { scale: 1.0 }, { scale: 1.07, duration: t1 - t0, ease: 'none', immediateRender: false }, t0);
     tl.set(el, { opacity: 0 }, t1);
   });
+  (PLAN.subsY || []).forEach(([t0, t1, dy]) => tl.set('#subs', { y: dy }, t0).set('#subs', { y: 0 }, t1));
   // Titular de arriba por idea; el del gancho ya está en el fotograma 0.
   const tops = $id('tops');
   PLAN.tops.forEach(([t0, t1, a, b, serif]) => {
@@ -306,6 +309,7 @@ JS = '''
         .to(ch, { opacity: 0, duration: 0.12 }, t0 + 0.3);
       sale(el);
     } else if (x.tipo === 'detras') {
+      if (t0 < 0.02) el.style.opacity = 1;   // 01-12 (grada30): un set en 0 no pinta el fotograma 0
       tl.set(el, { opacity: 1 }, t0);
       sale(el);
     }

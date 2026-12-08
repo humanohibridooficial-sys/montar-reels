@@ -59,7 +59,11 @@ _sil = [(float(a), float(b)) for a, b in re.findall(r'silence_start: ([\d.]+)[\s
 for i, (a, b) in enumerate(KEEP):
     if any(s <= b <= e for s, e in _sil):
         continue
-    sig = [(s, e) for s, e in _sil if b < s <= b + 0.4]
+    # "cortesExactos" (ficha, 30-11 marca8ad): finales de tramo (s de la toma) que no se alargan, para dejar fuera una
+    # muletilla pegada a la palabra ("familia, ¿no?"); el empalme lo tapa un efecto de la ficha ("sfx").
+    if any(abs(b - x) < 0.02 for x in F.get('cortesExactos', [])):
+        continue
+    sig =[(s, e) for s, e in _sil if b < s <= b + 0.4]
     tope = KEEP[i + 1][0] if i + 1 < len(KEEP) and KEEP[i + 1][0] > b else float('inf')
     if sig:
         KEEP[i][1] = round(min(sig[0][0] + 0.08, (sig[0][0] + sig[0][1]) / 2, tope), 3)
@@ -136,7 +140,11 @@ for b in B:
     hdr = 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,' \
         if trc in ('arib-std-b67', 'smpte2084') else ''
     run('ffmpeg', '-v', 'error', '-y', '-ss', str(b.get('ss', 0)), '-i', str(f), '-t', '8', '-an',
-        '-vf', hdr + 'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30' + VF_LUT,
+        # "subir" (px, opcional, 01-12 revisor grada30): sube el clip y rellena abajo estirando la última fila; para clips
+        # con rótulos dentro (TARJETAS) que caen en el 35 % inferior. Sin la clave, igual que siempre.
+        '-vf', hdr + 'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920'
+        + (f",crop=1080:{1920 - int(b['subir'])}:0:{int(b['subir'])},pad=1080:1920:0:0,fillborders=bottom={int(b['subir'])}:mode=smear"
+           if b.get('subir') else '') + ',fps=30' + VF_LUT,
         '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709',
         '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', str(P / f"assets/broll/{b['id']}.mp4"))
 
@@ -226,6 +234,11 @@ if F.get('topsT2'):
 if F.get('tachadoTop'):
     CSS = CSS.replace('#tachado { position: absolute; left: 0; right: 0; top: 1060px;',
                       f"#tachado {{ position: absolute; left: 0; right: 0; top: {int(F['tachadoTop'])}px;")
+# "luego" en el tachado (01-12, revisor grada30): lo que sustituye a lo tachado, en dorado debajo, desde la raya hasta el
+# final del tachado (el subtítulo está escondido en esa ventana y si no, la frase buena no sale nunca).
+if F.get('tachado', {}).get('luego'):
+    CSS += (f"  #tachado2 {{ position: absolute; left: 0; right: 0; top: {int(F.get('tachadoTop', 1060)) + 120}px; text-align: center;"
+            " font: 400 120px/1 Anton, sans-serif; color: #E0B83C; text-transform: uppercase; text-shadow: 0 4px 18px #000b; opacity: 0; }\n")
 # "tachadoCaja" (ficha, opcional, 20-11 revisor 94: "Fritos" blanco sobre un plato blanco no se leía): la palabra va en
 # caja marino y la raya es más gruesa.
 if F.get('tachadoCaja'):
@@ -288,6 +301,12 @@ if any(x['tipo'] == 'partida' for x in F.get('extras', [])):
 s = s.replace('  #pack { position: absolute; inset: 0; pointer-events: none; }', CSS +'  #pack { position: absolute; inset: 0; pointer-events: none; }')
 
 spans = [[b['id'], cue(b['in']), round(cue(b['out']) + 0.12, 3), b.get('modo', '')] for b in F.get('broll', [])]
+_subs_y = []
+for a_, b_, dy in sorted((cue(b['in']), round(cue(b['out']) + 0.12, 3), int(b['subsY'])) for b in F.get('broll', []) if b.get('subsY')):
+    if _subs_y and a_ <= _subs_y[-1][1] + 0.05 and dy == _subs_y[-1][2]:
+        _subs_y[-1][1] = max(_subs_y[-1][1], b_)
+    else:
+        _subs_y.append([a_, b_, dy])
 PN = F.get('panel')
 panel = []
 if PN:
@@ -350,7 +369,13 @@ for i, x in enumerate(F.get('extras', [])):
                      + (f'<div class="frzt" id="x-{i}">{e(x["texto"])}</div>' if x.get('texto') else ''))
     elif tipo == 'detras':   # palabra gigante entre el fondo y tu silueta: va dentro del marco de la toma y sigue sus reencuadres
         run(str(PY_SILUETA), str(SCRIPTS / 'palabra_detras.py'), str(P / 'assets/talk.mp4'), str(t0), str(t1), x['texto'].upper(),
-            str(P / f'assets/x-{i}.mp4'), x.get('color', '#E0B83C'), str(x.get('y', 580)))   # 30-10: a 430 nada la tapaba
+            str(P / f'assets/x-{i}.mp4'), x.get('color', '#E0B83C'), str(x.get('y', 580)),   # 30-10: a 430 nada la tapaba
+            # 01-12 (grada30): "ancho" (fracción del ancho, 0,92 por defecto) y "encoger" (px que se encoge la silueta)
+            *(['-', str(x.get('ancho', 0.92)), str(x.get('encoger', 0)), '0' if x.get('rebote') is False else '1']
+              if 'ancho' in x or 'encoger' in x or 'rebote' in x or 'delanteEn' in x else []),
+            # "delanteEn" (s desde su entrada, 01-12 grada30): pasa de detrás de la cabeza a delante; antes va a
+            # "escalaAtras" con centro "yAtras" (px de la toma). Sin la clave, siempre detrás, como antes.
+            *([str(x['delanteEn']), str(x.get('yAtras', x.get('y', 580))), str(x.get('escalaAtras', 1.0))] if 'delanteEn' in x else []))
         XTALK.append(f'<div class="tile" id="x-{i}"><video src="assets/x-{i}.mp4" {pista}></video></div>')
     elif tipo == 'lista':   # puntos sobre el propio plano, cada uno al nombrarlo
         XHTML.append(f'<div class="lst" id="x-{i}">' + (f'<div class="lt">{e(x["titulo"])}</div>' if x.get('titulo') else '')
@@ -476,6 +501,7 @@ s = s.replace('  <video id="talk" class="clip" data-om-id="talk" data-var-src="t
               + PANEL_HTML + '\n' + tiles + '\n  ' + '\n  '.join(XHTML) + '\n  <div id="tops"></div>\n  <div id="subs"></div>\n'
               + (f'  <div id="num">{NU["texto"]}</div>\n' if NU else '')
               + (f'  <div id="tachado"><span>{TC["texto"]}<b></b></span></div>\n' if TC else '')
+              + (f'  <div id="tachado2">{html.escape(TC["luego"])}</div>\n' if TC and TC.get('luego') else '')
               + FOLLOW_HTML + '\n  <div id="leak"></div>')
 
 # Reencuadres: un tamaño distinto en cada frase nueva (tras punto, coma larga o empalme), como sus cambios de cámara.
@@ -514,6 +540,9 @@ for a_, b_ in [(cue(a), cue(b)) for a, b in F.get('planoQuieto', [])]:
 fol = cue(F['follow'])
 plan = {
     'spans': spans, 'panel': panel, 'zoom': zoom,
+    # "subsY" en un b-roll (px, opcional, 01-12 revisor grada30): mueve el subtítulo mientras está ese b-roll (negativo,
+    # arriba), para despegarlo de lo que el clip lleve dentro (TARJETAS). Tramos pegados se juntan en uno.
+    'subsY': _subs_y,
     'byn': [cue(F['byn'][0]), cue(F['byn'][1]) + 0.1] if F.get('byn') else None,
     'leaks': [cue(c) for c in F.get('leaks', [])] + ([panel[0], panel[-1]] if panel else []),
     'num': [cue(NU['in']), cue(NU['out']) + 0.3] if NU else None,
@@ -549,6 +578,10 @@ for a_, b_ in [
     ("  tl.fromTo(num, { opacity: 0, scale: 0.6 }", "  if (PLAN.num) tl.fromTo(num, { opacity: 0, scale: 0.6 }"),
     ("  OM.sfx('thud', PLAN.num[0] + 0.05, { gain: 0.5 });\n", ""),
     ("  tl.fromTo(tc, { opacity: 0, y: 20 }", "  if (PLAN.tachado) tl.fromTo(tc, { opacity: 0, y: 20 }"),
+    ("    .set(tc, { opacity: 0 }, PLAN.tachado[2]);",
+     "    .set(tc, { opacity: 0 }, PLAN.tachado[2]);\n"
+     "  if (PLAN.tachado && $id('tachado2')) tl.fromTo('#tachado2', { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.22, ease: 'back.out(1.8)', immediateRender: false }, PLAN.tachado[1] + 0.12)\n"
+     "    .set('#tachado2', { opacity: 0 }, PLAN.tachado[2]);"),
     ("  const ventanas = [[PLAN.tachado[0], PLAN.tachado[2]], [PLAN.num[0], PLAN.num[1]], [p0, p3]];",
      "  const ventanas = [PLAN.tachado && [PLAN.tachado[0], PLAN.tachado[2]], PLAN.num, PN.length && [PN[0], PN[PN.length - 1]],\n"
      "    ...PLAN.extras.filter((x) => ['cortinilla', 'lista', 'mapa', 'logo', 'pildora', 'tuit', 'marcador'].includes(x.tipo) && !x.conSubs || x.sinSubs).map((x) => [x.in, x.out]),\n"
