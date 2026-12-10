@@ -1,4 +1,11 @@
 # CSS y JS comunes de las piezas (venían de herramientas/reel-mister/build.py). montar.py los inserta en index.html.
+# Capa de realismo (10-12, de AvatarHype módulo 4 "Formatos", el ajuste de CapCut que ponen sobre todo el vídeo:
+# temp -3, tint 2, saturación -6, exposición -3, contraste 12, luces altas -35, sombras 18, fade 6). Traducido a ffmpeg:
+# algo más fría y magenta, menos saturada, luces altas comprimidas, sombras levantadas y el negro un pelo lavado, que es
+# lo que hace que parezca grabado con el móvil y no con cámara. Va en la toma y el b-roll, nunca en los rótulos.
+REALISMO = ("colortemperature=temperature=6800:mix=0.5,colorbalance=rm=0.01:gm=-0.015:bm=0.01,"
+            "eq=contrast=1.10:saturation=0.94:brightness=-0.015,"
+            "curves=all='0/0.035 0.25/0.285 0.5/0.5 0.75/0.715 1/0.93'")
 CSS = '''
   #talkwrap { position: absolute; inset: 0; transform-origin: 50% 42%; }
   .tile { position: absolute; inset: 0; opacity: 0; overflow: hidden; }
