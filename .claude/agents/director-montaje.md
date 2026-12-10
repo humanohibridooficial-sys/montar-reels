@@ -69,6 +69,10 @@ AvatarHype (más fría, menos saturada, luces altas bajadas, sombras levantadas 
 parezca grabado con el móvil y no con cámara. Úsala en las tomas a cámara en exterior con sol (las del campo con
 el DJI). No la mezcles con `lut`: es una u otra.
 
+Fondo desenfocado (`profundidad`: {desenfoque: 0-1}, 10-12): desenfoca el fondo de la toma por profundidad. Luismi,
+con 0,6 en el 82: "mucho fondo difuminado", se quedó con la versión sin él. Si lo usas, suave (0,2 o menos) y solo
+en primeros planos; nunca por defecto.
+
 `extras` (cada uno con `tipo`, `in`, `out`):
 | tipo | Para | Campos |
 |---|---|---|
