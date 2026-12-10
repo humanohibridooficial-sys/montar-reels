@@ -64,6 +64,11 @@ cursiva), `follow` (cue de "sígueme"), `subsTop`, `musica` (de `3 RECURSOS/MUSI
 Recursos de base (opcionales): `broll` [{id, file, ss, in, out, modo: ''|'split'|'card'}], `byn` [cue, cue],
 `leaks` [cue], `tachado` {texto, in, raya, out}, `num` {texto, in, out}, `panel` {items, fin}.
 
+Color (`color`, 10-12): `"realismo"` pone en la toma y el b-roll, nunca en los rótulos, la capa de realismo de
+AvatarHype (más fría, menos saturada, luces altas bajadas, sombras levantadas y el negro algo lavado), para que
+parezca grabado con el móvil y no con cámara. Úsala en las tomas a cámara en exterior con sol (las del campo con
+el DJI). No la mezcles con `lut`: es una u otra.
+
 `extras` (cada uno con `tipo`, `in`, `out`):
 | tipo | Para | Campos |
 |---|---|---|
