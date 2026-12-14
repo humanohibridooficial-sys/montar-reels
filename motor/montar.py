@@ -469,6 +469,13 @@ for x in F.get('pack', []):
 # B-roll generado con IA (11-11): biblioteca.json lo marca "ia"; la ficha también tiene que decirlo ("ia": true en su b-roll).
 _bib = {b['file']: b for b in json.load(open(DATOS / 'biblioteca.json', encoding='utf-8'))} if (DATOS / 'biblioteca.json').exists() else {}
 BROLL_IA = [{'id': b['id'], 'marcado': bool(b.get('ia'))} for b in F.get('broll', []) if _bib.get(b['file'], {}).get('ia') or b.get('ia')]
+# 14-12 (spec edicion-excelencia): el índice de b-roll marca los clips donde puede salir una mujer, un niño pequeño o una
+# marca. Un b-roll marcado necesita "revisado": true en la ficha (alguien lo ha mirado); si no, la puerta del plan para.
+import indice_broll
+_idx = {m['file']: m for m in json.load(open(indice_broll.META, encoding='utf-8'))} if indice_broll.META.exists() else {}
+BROLL_REVISAR = [{'id': b['id'], 'file': b['file'], 'marcas': [k for k, v in _idx[b['file']]['marcas'].items() if v >= indice_broll.UMBRAL]}
+                 for b in F.get('broll', []) if not b.get('revisado') and b['file'] in _idx
+                 and any(v >= indice_broll.UMBRAL for v in _idx[b['file']]['marcas'].values())]
 
 tiles = '\n'.join(
     f'  <div class="tile {c}" id="t-{k}"><video id="v-{k}" src="assets/broll/{k}.mp4" data-start="{t0}" data-duration="{round(t1 - t0, 3)}" '
@@ -557,7 +564,7 @@ plan = {
     'tops': [[cue(t[0]), cue(t[1]), t[2], t[3], t[4]] for t in TOPS],
     'extras': EXTRAS,
     'cortes': joins,   # empalmes de la toma: revisar_export.py busca clics y saltos en cada uno
-    'pack': PACKS, 'lut': LUT, 'brollIA': BROLL_IA, 'subsTop': SUBS,   # 11-11: para capas.py y la puerta del plan
+    'pack': PACKS, 'lut': LUT, 'brollIA': BROLL_IA, 'brollRevisar': BROLL_REVISAR, 'subsTop': SUBS,   # 11-11: para capas.py y la puerta del plan
 }
 # 17-11 marca6 (opcionales, para mezcla.py; sin la clave el plan no cambia): "sfx" [[cue, fichero, dB]] efectos propios de
 # la pieza, que sustituyen al automático que caiga a menos de 0,25 s; "musicaCaida" [cue, cue, dB] baja la música en ese tramo.

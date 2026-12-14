@@ -26,3 +26,4 @@ _BIN = 'Scripts/python.exe' if os.name == 'nt' else 'bin/python'   # dónde deja
 PY_DF = _r('python_df') if 'python_df' in _c else pathlib.Path.home() / '.venvs/df' / _BIN   # DeepFilterNet (Python 3.11)
 PY_FW = _r('python_fw') if 'python_fw' in _c else pathlib.Path.home() / '.venvs/fw' / _BIN   # faster-whisper
 PY_SILUETA = _r('python_silueta') if 'python_silueta' in _c else MOTOR.parent / '.venv' / _BIN
+PY_CLIP = _r('python_clip') if 'python_clip' in _c else pathlib.Path.home() / '.venvs/clip' / _BIN   # índice de b-roll (open_clip, torch CPU)
