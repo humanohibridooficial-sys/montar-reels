@@ -48,3 +48,7 @@ el bruto casi sin montar llegó al 91 %. **Las herramientas son para elegir mejo
 ## Bitácora
 
 - 14-12: spec, entorno `clip` instalándose.
+- 14-12: hecho y en PR #102: índice + aviso (calibrado con 8 clips: mujer y niños sí, escudo del Barça NO), variantes
+  de sonido (15 del PACK 2.0), música por defecto Mixkit + aviso PX, enfasis.py, extra lottie (check-dorado.json propio).
+  El aviso ya encontró clips con mujer (vuelta en coche, toma 47) y niños pequeños (tomas 40, 48, 49) en b-roll usado.
+  Índice: ~5 s por clip; la primera pasada de los 1.218 tarda unas 2 h (incremental).
