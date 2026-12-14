@@ -266,7 +266,7 @@ if F.get('listaCuerpo'):
                       f"font: 800 {int(F['listaCuerpo'])}px/1.12 Inter, sans-serif; color: #fff; margin-bottom: 22px;")
 # "listaTop" (px) y "listaCaja" (14-12, revisor marca13ad): a 680 px la lista pisaba la cara en las tomas de Radio MARCA.
 # Con listaTop la lista sube por encima de la cabeza; con listaCaja va compacta (cabe en 300-650) y cada punto en caja
-# marino translúcida, como el subtítulo, porque el blanco sin caja se leía justo.
+# marino translúcida, como el subtítulo, porque el blanco sin caja se leía justo. Con un número (marca13b), ese cuerpo en px.
 if F.get('listaTop'):
     _a = '.lst { position: absolute; left: 9%; right: 9%; top: 680px;'
     assert _a in CSS, _a
@@ -275,7 +275,8 @@ if F.get('listaCaja'):
     _caja = ' display: inline-block; background: rgba(7,13,22,.66); border-radius: 12px; text-shadow: none;'
     for a_, b_ in [('text-transform: uppercase; margin-bottom: 26px; }', 'text-transform: uppercase; margin-bottom: 12px;' + _caja + ' padding: 6px 20px 8px; }'),
                    ('font: 600 64px/1.15 Inter, sans-serif; color: #fff; margin-bottom: 22px; opacity: 0; }',
-                    'font: 700 56px/1.1 Inter, sans-serif; color: #fff; margin-bottom: 8px; opacity: 0; width: fit-content;'
+                    f"font: {'900' if F['listaCaja'] is not True else '700'} {56 if F['listaCaja'] is True else int(F['listaCaja'])}px/1.1 Inter, sans-serif;"
+                    ' color: #fff; margin-bottom: 8px; opacity: 0; width: fit-content;'
                     ' background: rgba(7,13,22,.66); border-radius: 12px; padding: 4px 22px 8px 18px; }')]:
         assert a_ in CSS, a_[:40]
         CSS = CSS.replace(a_, b_)
