@@ -52,3 +52,7 @@ el bruto casi sin montar llegó al 91 %. **Las herramientas son para elegir mejo
   de sonido (15 del PACK 2.0), música por defecto Mixkit + aviso PX, enfasis.py, extra lottie (check-dorado.json propio).
   El aviso ya encontró clips con mujer (vuelta en coche, toma 47) y niños pequeños (tomas 40, 48, 49) en b-roll usado.
   Índice: ~5 s por clip; la primera pasada de los 1.218 tarda unas 2 h (incremental).
+- 14-12 tarde: índice completo (1.218 clips, 2,2 s por clip). El primer aviso marcaba 655 "mujer" (campos vacíos) y se
+  dejaba una mujer real. Rehecho en dos pasos (¿hay persona? x ¿mujer u hombre? / ¿niño o mayor?) y recalibrado con 26
+  clips etiquetados a ojo: mujer >= 0,975 (6 de 6 mujeres, 0 hombres), niño >= 0,75 (5 de 5 niños, 1 juvenil de más).
+  Marca apagada (no separa). Quedan 330 clips marcados (165 mujer, 198 niño). Resultados agrupados por id de stock.

@@ -485,9 +485,8 @@ BROLL_IA = [{'id': b['id'], 'marcado': bool(b.get('ia'))} for b in F.get('broll'
 # marca. Un b-roll marcado necesita "revisado": true en la ficha (alguien lo ha mirado); si no, la puerta del plan para.
 import indice_broll
 _idx = {m['file']: m for m in json.load(open(indice_broll.META, encoding='utf-8'))} if indice_broll.META.exists() else {}
-BROLL_REVISAR = [{'id': b['id'], 'file': b['file'], 'marcas': [k for k, v in _idx[b['file']]['marcas'].items() if v >= indice_broll.UMBRAL]}
-                 for b in F.get('broll', []) if not b.get('revisado') and b['file'] in _idx
-                 and any(v >= indice_broll.UMBRAL for v in _idx[b['file']]['marcas'].values())]
+BROLL_REVISAR = [{'id': b['id'], 'file': b['file'], 'marcas': indice_broll.marcado(_idx[b['file']]['marcas'])}
+                 for b in F.get('broll', []) if not b.get('revisado') and b['file'] in _idx and indice_broll.marcado(_idx[b['file']]['marcas'])]
 
 tiles = '\n'.join(
     f'  <div class="tile {c}" id="t-{k}"><video id="v-{k}" src="assets/broll/{k}.mp4" data-start="{t0}" data-duration="{round(t1 - t0, 3)}" '

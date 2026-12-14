@@ -16,16 +16,25 @@ sys.stdout.reconfigure(encoding='utf-8')
 IDX = DATOS / 'broll-indice.npz'
 META = DATOS / 'broll-indice.json'
 MODELO, PESOS = 'xlm-roberta-base-ViT-B-32', 'laion5b_s13b_b90k'   # multilingüe: la frase va en español tal cual
-# Zero-shot: cada familia contra un fondo neutro. Umbral medido con control positivo (ver spec, bitácora).
+# Zero-shot en dos pasos (14-12, el de "familia contra fondo neutro" marcaba campos vacíos y se dejaba mujeres):
+# 1) ¿hay una persona en el fotograma?  2) entre personas, ¿mujer u hombre? ¿niño o mayor? Se multiplican y se toma el
+# peor de los 3 fotogramas. La marca (escudo de club) no se detecta bien: sigue siendo a ojo.
+PERSONA = (['a photo of a person', 'people playing football', 'a person training'],
+           ['an empty football pitch', 'a football on the grass', 'food on a plate', 'gym equipment with nobody', 'an empty room',
+            'a close-up of football boots', 'a stadium with no people'])
 MARCAS = {
-    'mujer': ['a photo of a woman', 'a woman doing sport', 'a girl playing football', 'a female athlete'],
-    'nino': ['a photo of a small child', 'a little kid playing football', 'a young child under ten years old'],
-    'marca': ['a big visible brand logo', 'a sports brand logo on a shirt', 'a club crest on a jersey'],
+    'mujer': (['a photo of a woman', 'a woman doing sport', 'a female football player', 'a girl'],
+              ['a photo of a man', 'a man doing sport', 'a male football player', 'a teenage boy']),
+    'nino': (['a small child', 'a little kid playing football', 'a child under ten years old'],
+             ['a teenager', 'an adult man', 'a young man playing football', 'an adult woman']),
+    'marca': (['a big visible brand logo', 'a sports brand logo on a shirt', 'a club crest on a jersey'],
+              ['a plain shirt with no logo', 'a plain background']),
 }
-NEUTRO = ['a photo of a man', 'a teenage boy playing football', 'a football pitch with no people', 'food on a plate',
-          'gym equipment', 'a man training in a gym', 'a football on the grass', 'a kitchen', 'a person seen from behind']
-UMBRAL = 0.30
+# Umbral por familia sobre persona x (mujer|niño): se calibra a ojo (ver spec, bitácora)
+UMBRAL = {'mujer': 0.975, 'nino': 0.75, 'marca': 1.01}   # marca apagada: no separa (todo da alto)
+marcado = lambda marcas: [k for k, p in marcas.items() if p >= UMBRAL.get(k, 1)]
 _m = {}
+_txt = {}
 
 
 def _modelo():
@@ -39,6 +48,13 @@ def _modelo():
 
 
 def _texto(frases):
+    k = tuple(frases)
+    if k not in _txt:
+        _txt[k] = _texto_(frases)
+    return _txt[k]
+
+
+def _texto_(frases):
     M = _modelo()
     with M['torch'].no_grad():
         t = M['m'].encode_text(M['tok'](frases)).float()
@@ -73,17 +89,28 @@ def _cargar():
     return np.zeros((0, 3, 512), np.float32), []
 
 
+def _p(v, si, no):
+    """Probabilidad por fotograma de "si" frente a "no" (softmax de CLIP con temperatura 100)."""
+    t = np.vstack([_texto(si), _texto(no)])
+    logit = 100 * v @ t.T
+    p = np.exp(logit - logit.max(1, keepdims=True)); p /= p.sum(1, keepdims=True)
+    return p[:, :len(si)].sum(1)
+
+
 def _marcas(v):
-    """v: (3, d) fotogramas normalizados -> {familia: prob máx}."""
-    out = {}
-    if 'marcas' not in _m:   # los textos fijos se embeben una vez, no en cada clip
-        _m['marcas'] = {fam: np.vstack([_texto(fr), _texto(NEUTRO)]) for fam, fr in MARCAS.items()}
-    for fam, frases in MARCAS.items():
-        t = _m['marcas'][fam]
-        logit = 100 * v @ t.T                         # (3, n)
-        p = np.exp(logit - logit.max(1, keepdims=True)); p /= p.sum(1, keepdims=True)
-        out[fam] = round(float(p[:, :len(frases)].sum(1).max()), 3)
-    return out
+    """v: (3, d) fotogramas normalizados -> {familia: prob máx por fotograma}."""
+    v = v.astype(np.float32)
+    persona = _p(v, *PERSONA)
+    return {fam: round(float(((_p(v, si, no) * (persona if fam != 'marca' else 1)).max())), 3) for fam, (si, no) in MARCAS.items()}
+
+
+def recalcular():
+    """Rehace las marcas con los vectores guardados (sin volver a abrir los vídeos)."""
+    V, meta = _cargar()
+    for i, m in enumerate(meta):
+        m['marcas'] = _marcas(V[i])
+    json.dump(meta, open(META, 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
+    print('marcas rehechas:', len(meta), {k: sum(bool(k in marcado(m['marcas'])) for m in meta) for k in MARCAS})
 
 
 def indexar():
@@ -131,12 +158,18 @@ def buscar(frase, n=8, todos=False):
     q = _texto([frase])[0]
     s = (V.astype(np.float32) @ q).max(1)          # el mejor de sus 3 fotogramas
     ya = '' if todos else _usados()
-    filas = []
+    # el mismo clip de stock suele estar copiado con varios nombres (uno por pieza): se agrupa por fuente-id, y si
+    # cualquiera de sus copias ya se usó, cuenta como usado
+    clave = lambda f: (re.search(r'(pexels|pixabay|coverr|mixkit|fran|youtube)-([\w-]+?)\.mp4$', f) or re.search(r'(.*)', f)).group(0)
+    usadas = {clave(m['file']) for m in meta if m['file'] in ya}
+    vistas, filas = set(), []
     for i in np.argsort(-s):
         m = meta[i]
-        if not todos and m['file'] in ya:
+        k = clave(m['file'])
+        if k in vistas or (not todos and k in usadas):
             continue
-        avisos = [k for k, p in m['marcas'].items() if p >= UMBRAL]
+        vistas.add(k)
+        avisos = marcado(m['marcas'])
         filas.append((float(s[i]), m, avisos))
         if len(filas) == n:
             break
@@ -192,5 +225,7 @@ if __name__ == '__main__':
         indexar()
     elif a[0] == 'buscar':
         buscar(a[1], int(a[a.index('--n') + 1]) if '--n' in a else 8, '--todos' in a)
+    elif a[0] == 'recalcular':
+        recalcular()
     elif a[0] == 'marcas':
         marcas(a[1:])
