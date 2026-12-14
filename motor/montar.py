@@ -439,6 +439,18 @@ for i, x in enumerate(F.get('extras', [])):
                      + '</div>')
     elif tipo == 'barrido':   # no lleva capa: anima el plano a cámara
         pass
+    elif tipo == 'lottie':   # 14-12: animación Lottie (icono, flecha, check) de <reutilizables>/LOTTIE, con su licencia en LICENCIA.txt
+        # {archivo: 'x.json', in, out, x: 0-1, y: 0-1 (centro), ancho: px}. Va incrustada (el render no carga ficheros sueltos).
+        src = REUTILIZABLES / 'LOTTIE' / x['archivo']
+        if not src.exists():
+            raise KeyError(f'extra {i}: no está la animación {src}')
+        lic = REUTILIZABLES / 'LOTTIE' / 'LICENCIA.txt'
+        if not lic.exists() or x['archivo'] not in lic.read_text(encoding='utf-8'):
+            raise KeyError(f"extra {i}: {x['archivo']} no está apuntada en LOTTIE/LICENCIA.txt (autor y licencia: todo puede ir a anuncio)")
+        an = int(x.get('ancho', 360))
+        XHTML.append(f'<div class="lot" id="x-{i}" style="position:absolute;opacity:0;width:{an}px;height:{an}px;'
+                     f'left:{round(x.get("x", 0.5) * 1080 - an / 2)}px;top:{round(x.get("y", 0.3) * 1920 - an / 2)}px">'
+                     f'<script type="application/json">{src.read_text(encoding="utf-8").replace("</", "<\\/")}</script></div>')
     elif tipo == 'logo':   # el nombre del programa se revela con un borde de luz
         XHTML.append(f'<div class="logo" id="x-{i}"><span>{e(x.get("texto", "FF360"))}</span><b class="ch"></b></div>')
     else:
@@ -605,6 +617,8 @@ for a_, b_ in [
 ]:
     assert a_ in JS, a_[:60]
     JS = JS.replace(a_, b_)
+if any(x['tipo'] == 'lottie' for x in EXTRAS):   # 14-12: el reproductor de Lottie solo en las fichas que lo usan
+    s = s.replace('<script src="vendor/om.js"></script>', '<script src="vendor/om.js"></script>\n<script src="vendor/lottie.min.js"></script>')
 if any(x['tipo'] == 'partida' for x in EXTRAS):   # 17-11: la pantalla partida (solo en las fichas que la usan)
     JS = JS.replace("'tuit', 'marcador'].includes(x.tipo)", "'tuit', 'marcador', 'partida'].includes(x.tipo)")   # esconde el subtítulo
     _b = "    } else if (x.tipo === 'barrido') {"
