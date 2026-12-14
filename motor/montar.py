@@ -13,7 +13,7 @@ import json, subprocess, re, sys, shutil, pathlib, html
 
 N = sys.argv[1]
 from rutas import CONTENIDO, TOMAS, FICHAS, PALABRAS, VOZ, RENDER, PLANTILLA, SCRIPTS, PY_SILUETA, PERFIL, REUTILIZABLES, DATOS
-from estilo import CSS, JS
+from estilo import CSS, JS, REALISMO
 F = json.load(open(FICHAS / f'{N}.json', encoding='utf-8'))
 P = RENDER / f'p{N}'
 # Con carpeta: relativa a carpeta_contenido. Sin ella, en carpeta_tomas (las DJI) o en carpeta_contenido (las del móvil, m1-m7).
@@ -91,6 +91,15 @@ if LUT:
     _l = (P / 'assets/lut.cube').as_posix().replace(':', r'\:')
     VF_LUT = (f",split[lo][ll];[ll]lut3d=file='{_l}',format=yuv420p[lt];"
               f"[lo][lt]blend=all_mode=normal:all_opacity={float(LUT.get('fuerza', 0.6))}")
+# "color" (ficha, opcional, 10-12): "realismo" pone la capa de realismo de estilo.py en la toma y el b-roll, debajo
+# de los rótulos. Con ella, acabado.py no aplica su grado de marca encima (solo el grano), para no teñir dos veces.
+COLOR = F.get('color')
+if COLOR and LUT:
+    sys.exit('la ficha lleva "lut" y "color" a la vez: es una u otra')
+if COLOR == 'realismo':
+    VF_LUT += ',' + REALISMO
+elif COLOR:
+    sys.exit(f'color desconocido en la ficha: {COLOR} (vale "realismo")')
 
 def nuevo(t):
     acc = 0.0
@@ -120,6 +129,17 @@ LEN = round(LEN + CIERRE, 3)
 run('ffmpeg', '-v', 'error', '-y', '-i', str(SRC), '-i', str(VOZ / f'{N}-limpio.wav'), '-filter_complex', parts + cat,
     '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-crf', '17', '-preset', 'medium', '-pix_fmt', 'yuv420p',
     '-c:a', 'aac', '-b:a', '192k', str(P / 'assets/talk.mp4'))
+# "profundidad" (ficha, opcional, 10-12): {"desenfoque": 0-1}. Desenfoca el fondo de la toma según un mapa de
+# profundidad (Video Depth Anything, GPU local), en degradado: tú nítido, el campo como con un objetivo abierto.
+# Va antes de "detras", que recorta la silueta sobre esta misma toma. Entorno: ~/.venvs/ia.
+PROF = F.get('profundidad')
+if PROF and PROF.get('desenfoque'):
+    _py = pathlib.Path.home() / '.venvs/ia/Scripts/python.exe'
+    if not _py.exists():
+        _py = pathlib.Path.home() / '.venvs/ia/bin/python'
+    run(str(_py), str(SCRIPTS / 'fondo_profundidad.py'), str(P / 'assets/talk.mp4'), str(P / 'assets/talk-prof.mp4'),
+        str(float(PROF['desenfoque'])))
+    shutil.move(P / 'assets/talk-prof.mp4', P / 'assets/talk.mp4')
 run('ffmpeg', '-v', 'error', '-y', '-i', str(P / 'assets/talk.mp4'), '-vn',
     # 30-10: las tomas del DJI saturan (27 golpes en el 76) y la voz cae 20 dB por encima de 2,5 kHz (suena apagada):
     # se reconstruyen los picos recortados, se quita algo de barro y se le devuelve presencia y aire antes del de-esser.
