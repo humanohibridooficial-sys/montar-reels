@@ -178,6 +178,12 @@ def youtube(q, n):
 def buscar(q, es=None, n=4, con_youtube=False):
     d = CAND / slug(q)
     d.mkdir(parents=True, exist_ok=True)
+    # 14-12: primero por SIGNIFICADO sobre todo lo que ya hay en disco (indice_broll.py); la frase va en español tal cual
+    import rutas
+    if (DATOS / 'broll-indice.json').exists() and rutas.PY_CLIP.exists():
+        print('== por significado (índice de b-roll)')
+        subprocess.run([str(rutas.PY_CLIP), str(MOTOR / 'indice_broll.py'), 'buscar', es or q, '--n', str(n * 2)],
+                       env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
     print('== biblioteca propia (biblioteca.json)'); propia(es or q, n)
     if es:
         print('== 3 RECURSOS (nombres de fichero)'); broll.biblioteca(es)

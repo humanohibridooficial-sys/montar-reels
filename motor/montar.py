@@ -264,6 +264,22 @@ if F.get('doradoEnCaja'):
 if F.get('listaCuerpo'):
     CSS = CSS.replace('font: 600 64px/1.15 Inter, sans-serif; color: #fff; margin-bottom: 22px;',
                       f"font: 800 {int(F['listaCuerpo'])}px/1.12 Inter, sans-serif; color: #fff; margin-bottom: 22px;")
+# "listaTop" (px) y "listaCaja" (14-12, revisor marca13ad): a 680 px la lista pisaba la cara en las tomas de Radio MARCA.
+# Con listaTop la lista sube por encima de la cabeza; con listaCaja va compacta (cabe en 300-650) y cada punto en caja
+# marino translúcida, como el subtítulo, porque el blanco sin caja se leía justo. Con un número (marca13b), ese cuerpo en px.
+if F.get('listaTop'):
+    _a = '.lst { position: absolute; left: 9%; right: 9%; top: 680px;'
+    assert _a in CSS, _a
+    CSS = CSS.replace(_a, _a.replace('680px', f"{int(F['listaTop'])}px"))
+if F.get('listaCaja'):
+    _caja = ' display: inline-block; background: rgba(7,13,22,.66); border-radius: 12px; text-shadow: none;'
+    for a_, b_ in [('text-transform: uppercase; margin-bottom: 26px; }', 'text-transform: uppercase; margin-bottom: 12px;' + _caja + ' padding: 6px 20px 8px; }'),
+                   ('font: 600 64px/1.15 Inter, sans-serif; color: #fff; margin-bottom: 22px; opacity: 0; }',
+                    f"font: {'900' if F['listaCaja'] is not True else '700'} {56 if F['listaCaja'] is True else int(F['listaCaja'])}px/1.1 Inter, sans-serif;"
+                    ' color: #fff; margin-bottom: 8px; opacity: 0; width: fit-content;'
+                    ' background: rgba(7,13,22,.66); border-radius: 12px; padding: 4px 22px 8px 18px; }')]:
+        assert a_ in CSS, a_[:40]
+        CSS = CSS.replace(a_, b_)
 # Saltos de línea en los titulares (11-11, 63r): un "\n" o un "|" en el texto de un top parte la línea ahí, en vez
 # del corte automático. Solo se toca el CSS de la línea que lo usa; sin saltos, el HTML sale igual que antes.
 TOPS = [list(t[:2]) + [str(t[2]).replace('|', '\n'), str(t[3]).replace('|', '\n')] + list(t[4:]) for t in F.get('tops', [])]
@@ -439,6 +455,18 @@ for i, x in enumerate(F.get('extras', [])):
                      + '</div>')
     elif tipo == 'barrido':   # no lleva capa: anima el plano a cámara
         pass
+    elif tipo == 'lottie':   # 14-12: animación Lottie (icono, flecha, check) de <reutilizables>/LOTTIE, con su licencia en LICENCIA.txt
+        # {archivo: 'x.json', in, out, x: 0-1, y: 0-1 (centro), ancho: px}. Va incrustada (el render no carga ficheros sueltos).
+        src = REUTILIZABLES / 'LOTTIE' / x['archivo']
+        if not src.exists():
+            raise KeyError(f'extra {i}: no está la animación {src}')
+        lic = REUTILIZABLES / 'LOTTIE' / 'LICENCIA.txt'
+        if not lic.exists() or x['archivo'] not in lic.read_text(encoding='utf-8'):
+            raise KeyError(f"extra {i}: {x['archivo']} no está apuntada en LOTTIE/LICENCIA.txt (autor y licencia: todo puede ir a anuncio)")
+        an = int(x.get('ancho', 360))
+        XHTML.append(f'<div class="lot" id="x-{i}" style="position:absolute;opacity:0;width:{an}px;height:{an}px;'
+                     f'left:{round(x.get("x", 0.5) * 1080 - an / 2)}px;top:{round(x.get("y", 0.3) * 1920 - an / 2)}px">'
+                     f'<script type="application/json">{src.read_text(encoding="utf-8").replace("</", "<\\/")}</script></div>')
     elif tipo == 'logo':   # el nombre del programa se revela con un borde de luz
         XHTML.append(f'<div class="logo" id="x-{i}"><span>{e(x.get("texto", "FF360"))}</span><b class="ch"></b></div>')
     else:
@@ -469,6 +497,12 @@ for x in F.get('pack', []):
 # B-roll generado con IA (11-11): biblioteca.json lo marca "ia"; la ficha también tiene que decirlo ("ia": true en su b-roll).
 _bib = {b['file']: b for b in json.load(open(DATOS / 'biblioteca.json', encoding='utf-8'))} if (DATOS / 'biblioteca.json').exists() else {}
 BROLL_IA = [{'id': b['id'], 'marcado': bool(b.get('ia'))} for b in F.get('broll', []) if _bib.get(b['file'], {}).get('ia') or b.get('ia')]
+# 14-12 (spec edicion-excelencia): el índice de b-roll marca los clips donde puede salir una mujer, un niño pequeño o una
+# marca. Un b-roll marcado necesita "revisado": true en la ficha (alguien lo ha mirado); si no, la puerta del plan para.
+import indice_broll
+_idx = {m['file']: m for m in json.load(open(indice_broll.META, encoding='utf-8'))} if indice_broll.META.exists() else {}
+BROLL_REVISAR = [{'id': b['id'], 'file': b['file'], 'marcas': indice_broll.marcado(_idx[b['file']]['marcas'])}
+                 for b in F.get('broll', []) if not b.get('revisado') and b['file'] in _idx and indice_broll.marcado(_idx[b['file']]['marcas'])]
 
 tiles = '\n'.join(
     f'  <div class="tile {c}" id="t-{k}"><video id="v-{k}" src="assets/broll/{k}.mp4" data-start="{t0}" data-duration="{round(t1 - t0, 3)}" '
@@ -557,7 +591,7 @@ plan = {
     'tops': [[cue(t[0]), cue(t[1]), t[2], t[3], t[4]] for t in TOPS],
     'extras': EXTRAS,
     'cortes': joins,   # empalmes de la toma: revisar_export.py busca clics y saltos en cada uno
-    'pack': PACKS, 'lut': LUT, 'brollIA': BROLL_IA, 'subsTop': SUBS,   # 11-11: para capas.py y la puerta del plan
+    'pack': PACKS, 'lut': LUT, 'brollIA': BROLL_IA, 'brollRevisar': BROLL_REVISAR, 'subsTop': SUBS,   # 11-11: para capas.py y la puerta del plan
 }
 # 17-11 marca6 (opcionales, para mezcla.py; sin la clave el plan no cambia): "sfx" [[cue, fichero, dB]] efectos propios de
 # la pieza, que sustituyen al automático que caiga a menos de 0,25 s; "musicaCaida" [cue, cue, dB] baja la música en ese tramo.
@@ -598,6 +632,8 @@ for a_, b_ in [
 ]:
     assert a_ in JS, a_[:60]
     JS = JS.replace(a_, b_)
+if any(x['tipo'] == 'lottie' for x in EXTRAS):   # 14-12: el reproductor de Lottie solo en las fichas que lo usan
+    s = s.replace('<script src="vendor/om.js"></script>', '<script src="vendor/om.js"></script>\n<script src="vendor/lottie.min.js"></script>')
 if any(x['tipo'] == 'partida' for x in EXTRAS):   # 17-11: la pantalla partida (solo en las fichas que la usan)
     JS = JS.replace("'tuit', 'marcador'].includes(x.tipo)", "'tuit', 'marcador', 'partida'].includes(x.tipo)")   # esconde el subtítulo
     _b = "    } else if (x.tipo === 'barrido') {"

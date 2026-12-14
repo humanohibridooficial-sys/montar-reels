@@ -301,6 +301,14 @@ JS = '''
     } else if (x.tipo === 'barrido') {   // el plano entra arrastrado y desenfocado
       tl.fromTo(tw, { filter: 'blur(18px)', x: -90 }, { filter: 'blur(0px)', x: 0, duration: 0.24, ease: 'power3.out', immediateRender: false }, t0)
         .set(tw, { filter: 'none' }, t0 + 0.25);
+    } else if (x.tipo === 'lottie') {   // 14-12: la animación avanza con la línea de tiempo (el render salta de fotograma en fotograma)
+      const an = lottie.loadAnimation({ container: el, renderer: 'svg', loop: false, autoplay: false,
+                                        animationData: JSON.parse(el.querySelector('script').textContent) });
+      const pr = { f: 0 }, dur = Math.min(t1 - t0, an.totalFrames / (an.frameRate || 30));
+      an.goToAndStop(0, true);
+      tl.set(el, { opacity: 1 }, t0)
+        .to(pr, { f: an.totalFrames - 1, duration: dur, ease: 'none', onUpdate: () => an.goToAndStop(pr.f, true) }, t0);
+      sale(el);
     } else if (x.tipo === 'logo') {   // se revela de izquierda a derecha con una chispa en el borde
       const sp = el.querySelector('span'), ch = el.querySelector('.ch');
       tl.set(el, { opacity: 1 }, t0)
