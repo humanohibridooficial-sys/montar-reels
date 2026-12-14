@@ -264,6 +264,21 @@ if F.get('doradoEnCaja'):
 if F.get('listaCuerpo'):
     CSS = CSS.replace('font: 600 64px/1.15 Inter, sans-serif; color: #fff; margin-bottom: 22px;',
                       f"font: 800 {int(F['listaCuerpo'])}px/1.12 Inter, sans-serif; color: #fff; margin-bottom: 22px;")
+# "listaTop" (px) y "listaCaja" (14-12, revisor marca13ad): a 680 px la lista pisaba la cara en las tomas de Radio MARCA.
+# Con listaTop la lista sube por encima de la cabeza; con listaCaja va compacta (cabe en 300-650) y cada punto en caja
+# marino translúcida, como el subtítulo, porque el blanco sin caja se leía justo.
+if F.get('listaTop'):
+    _a = '.lst { position: absolute; left: 9%; right: 9%; top: 680px;'
+    assert _a in CSS, _a
+    CSS = CSS.replace(_a, _a.replace('680px', f"{int(F['listaTop'])}px"))
+if F.get('listaCaja'):
+    _caja = ' display: inline-block; background: rgba(7,13,22,.66); border-radius: 12px; text-shadow: none;'
+    for a_, b_ in [('text-transform: uppercase; margin-bottom: 26px; }', 'text-transform: uppercase; margin-bottom: 12px;' + _caja + ' padding: 6px 20px 8px; }'),
+                   ('font: 600 64px/1.15 Inter, sans-serif; color: #fff; margin-bottom: 22px; opacity: 0; }',
+                    'font: 700 56px/1.1 Inter, sans-serif; color: #fff; margin-bottom: 8px; opacity: 0; width: fit-content;'
+                    ' background: rgba(7,13,22,.66); border-radius: 12px; padding: 4px 22px 8px 18px; }')]:
+        assert a_ in CSS, a_[:40]
+        CSS = CSS.replace(a_, b_)
 # Saltos de línea en los titulares (11-11, 63r): un "\n" o un "|" en el texto de un top parte la línea ahí, en vez
 # del corte automático. Solo se toca el CSS de la línea que lo usa; sin saltos, el HTML sale igual que antes.
 TOPS = [list(t[:2]) + [str(t[2]).replace('|', '\n'), str(t[3]).replace('|', '\n')] + list(t[4:]) for t in F.get('tops', [])]
