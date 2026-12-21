@@ -126,3 +126,11 @@ el guion. No se inventan ganchos con promesas ni cifras.
   - El render se cortó dos veces por falta de memoria del equipo (varias sesiones + Chrome):
     la fase 4 tiene que renderizar de noche o con el equipo libre.
   - Pendiente: E (blanco y negro), cortada a mitad de render.
+- 21-12, medición (fase 3): los trials SÍ entran en la sincronización. Los 8 de `kpi_trials`
+  con estado `subido` tienen su `media_id` y su fila en `kpi_ig_pieza` (p. ej. 47x "solo trial",
+  1.793 visualizaciones). Falta confirmarlo con A, B y D del minuto 60 (A subido a las 11:16).
+  Y la lista de `kpi_trials` está sucia: de 45 "pendiente", 6 ya subidos con otra fila, 6
+  repetidos, 15 ganchos del banco sin vídeo y 5 publicados como reel normal; quedan ~13. Nada
+  marca la fila cuando la pieza sale como reel normal: la fase 1 tiene que escribir la versión y
+  el estado "fabricado" al entregar. Maqueta de la Lanzadera (diseño de Muse) en
+  `Downloads/muse-lanzadera-21-12/`.
