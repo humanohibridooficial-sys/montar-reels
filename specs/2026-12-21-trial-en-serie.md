@@ -67,9 +67,15 @@ el guion. No se inventan ganchos con promesas ni cifras.
 
 ## Entrega en el móvil
 
-- Carpeta `edicion/2 PARA SUBIR/2 TRIAL/<fecha> - <tema>/`, una por reel original, con
-  `TRIAL A - ... .mp4`, `TRIAL B ...`, el CAPTION (el mismo del original) y un `QUE-CAMBIA.txt`
-  con una línea por versión.
+- (Cambiado el 21-12, ver bitácora.) Una carpeta POR VERSIÓN, para que la carga de las 07:10 de
+  Negocio la cree sola como trial con su versión:
+  `edicion/2 PARA SUBIR/2 TRIAL/<fecha> - <tema> - TRIAL <L> - <qué cambia>/` con
+  `REEL - <tema> TRIAL <L>.mp4`, `PORTADA - <tema> TRIAL <L>.jpg` y `CAPTION - <tema> TRIAL <L>.txt`
+  (los de la pieza base) y `QUE-CAMBIA.txt`:
+  `TRIAL <L> - <qué cambia>: <detalle>` y, si la ficha lo sabe, una segunda línea `ORIGEN: <código>`
+  (el del permalink del reel original, `instagram.com/reel/<código>`).
+- La ficha de la versión lleva `"trial": {"cambio", "detalle", "origenReel", "tema"}`; solo
+  `cambio` es obligatorio. `origenReel` y `tema` también valen en la ficha base.
 - OneDrive la sincroniza al móvil. Luismi la abre, sube cada una marcando "reel de prueba" y la
   mueve a `5 SUBIDOS`.
 
@@ -134,3 +140,17 @@ el guion. No se inventan ganchos con promesas ni cifras.
   marca la fila cuando la pieza sale como reel normal: la fase 1 tiene que escribir la versión y
   el estado "fabricado" al entregar. Maqueta de la Lanzadera (diseño de Muse) en
   `Downloads/muse-lanzadera-21-12/`.
+- 21-12, fase 1 (entrega): `destino.py` reescrito. Sufijos `a`..`f` (solo si existe la ficha base:
+  `vuelta` no es `vuelt` + a) van cada uno a su carpeta bajo `2 PARA SUBIR/2 TRIAL/`, con REEL,
+  portada y caption de la base (la busca en la salida y en `5 SUBIDOS`, hasta dos niveles) y
+  `QUE-CAMBIA.txt`. Sin `trial.cambio` en la ficha no se entrega (`montar.sh` dice "SIN DESTINO").
+  `--seco` enseña lo que haría sin crear nada. Tests en `tests/test_destino.py` (sin render).
+  Probado en seco con `min60b` + `trial` en una copia de las fichas (`MOTOR_CONFIG`): sale
+  `2 TRIAL/2026-12-21 - minuto 60 - TRIAL B - empieza con tu cara/REEL - minuto 60 TRIAL B.mp4` y
+  encuentra la portada y el caption en `5 SUBIDOS/min60 - fundido-en-el-minuto-60/`.
+  La carpeta a mano `2026-12-21 - minuto 60/` no se toca: sus filas ya están en Negocio.
+  Formato acordado con hh-kpi (rama `feat/trials-del-motor`): la carga manda `QUE-CAMBIA.txt` como
+  `queCambia`, la versión sale `{clave, origen, cambio, caption}` y `origen` es el código de la
+  línea `ORIGEN:` (sin ella, el nombre de la carpeta antes de "TRIAL").
+  Pendiente: las fichas `min60a..e` aún no llevan `trial` ni la base `origenReel`; ponerlos antes
+  del siguiente render.
