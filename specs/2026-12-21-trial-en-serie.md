@@ -118,6 +118,31 @@ el guion. No se inventan ganchos con promesas ni cifras.
 - Un reel orgánico se puede convertir en anuncio (`source_instagram_media_id`), salvo con música
   con copyright: seguir con música libre.
 
+## Efectos de voz (campo `voz` de la ficha, 21-12)
+
+`"voz": [{"tipo": "eco|telefono|grave|reverb|corte", "in": cue, "out": cue}]`, con las cues de siempre
+(`palabra`, `palabra#2`, `palabra>`). Código en `motor/voz_efectos.py`; `montar.py` lo resuelve a segundos
+y lo deja solo en `plan.json` (no en el HTML), `puerta_plan.py` lo valida y `mezcla.py` lo aplica.
+
+- Solo actúa entre `in` y `out`: la voz seca se multiplica por una ventana con rampas de 10 ms
+  (`volume` con `eval=frame` sobre tramas de 64 muestras) y el tramo húmedo por la complementaria. Sin el
+  campo, `grafo()` da la misma cadena que antes, carácter a carácter (test contra la copia literal).
+- `eco` y `reverb` se SUMAN (aecho con `in_gain=0`: solo las repeticiones), la palabra seca no cambia y su
+  cola sigue después de `out`, que es lo que son. `telefono`, `grave` y `corte` SUSTITUYEN la voz seca.
+- **`grave`: opción (a), tono abajo sin cambiar la duración.** `rubberband=pitch=0.84` (3 semitonos),
+  que el ffmpeg 8.1 instalado trae; si otro equipo no lo tiene, `asetrate` + `atempo` (compensa la
+  velocidad). Ni subtítulos ni vídeo se mueven. "Algo más lenta" no se hace: alargar el tramo descuadra
+  todo lo que viene detrás, y para eso habría que meter tiempo en `keep`. Medido en min60: la voz se
+  desplaza 9,5 ms con rubberband y 4,5 ms con asetrate, menos de un fotograma (33 ms).
+- **`corte`: hueco de `dur` s (0,3-0,6; 0,4 por defecto) que ACABA donde empieza la palabra `in`.** No mete
+  tiempo: calla lo que ya hay en ese hueco (la cola de la palabra anterior) y para la música en el mismo
+  tramo. El vídeo y los subtítulos no cambian. Como un corte de 0,4 s o más es un "silencio en la mezcla"
+  para `revisar_export.py`, ese hueco ya no cuenta como fallo (queda en `medidas.cortes_voz`).
+- Puerta: tipo conocido, palabra que existe, `in` antes que `out`, como mucho 3 por pieza, sin solaparse,
+  dentro de la pieza; el eco como mucho 1,5 s (una palabra), la reverb 3 s, teléfono y grave 5 s.
+- Volumen: el `loudnorm=I=-16:TP=-2` final sigue igual. Muestras de 8 s (abajo), todas en -15,6 a -16,5
+  LUFS y pico real de -2,0 a -2,7 dBTP (la revisión pide -17 a -15 y como mucho -1).
+
 ## Bitácora
 
 - 21-12: spec escrito. Rama `feat/trial-en-serie`, worktree `montar-reels-trial`.
@@ -154,3 +179,14 @@ el guion. No se inventan ganchos con promesas ni cifras.
   línea `ORIGEN:` (sin ella, el nombre de la carpeta antes de "TRIAL").
   Pendiente: las fichas `min60a..e` aún no llevan `trial` ni la base `origenReel`; ponerlos antes
   del siguiente render.
+- 21-12, efectos de voz (campo `voz`, ver su apartado): `motor/voz_efectos.py`, enganchado en
+  `montar.py`, `puerta_plan.py`, `mezcla.py` y `revisar_export.py`; tests en `tests/test_voz_efectos.py`
+  (la cadena sin `voz` es idéntica a la de antes; validación; ffmpeg acepta el grafo con los 5 efectos).
+  SIN render de vídeo (falta de memoria). Prueba solo de audio con el grafo real de `mezcla.py` (voz de
+  min60 con la cadena de `montar.py`, música, sin efectos de sonido) en
+  `motor-datos/muestras-voz/`: 1-eco-semana -15,6 LUFS / -2,0 dBTP · 2-telefono -16,5 / -2,7 ·
+  3-grave -16,2 / -2,0 · 4-corte -15,9 / -2,6 · 5-reverb -15,7 / -2,0. Ajustes medidos: el teléfono
+  sonaba 3,7 dB por encima de la voz seca (compensado); el eco a mitad de frase se tapa con lo que
+  sigue, va en la última palabra de una frase. Ninguna ficha real lleva aún `voz`.
+  Sin verificar: un render completo con `voz`, la puerta y `revisar_export.py` sobre un `plan.json`
+  real con `voz`, y el oído de Luismi sobre las 5 muestras.

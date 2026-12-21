@@ -45,11 +45,15 @@ _ficha = json.load(open(FICHAS / f'{N}.json', encoding='utf-8'))
 _giros = len(_ficha.get('pausaGiro', []))
 # "cierre" (10-11): los segundos sin voz del final son a propósito; en la voz no cuentan, en la mezcla sí (tiene que sonar la música).
 _cierre = float(_ficha.get('cierre', 0))
+# "corte" de voz (21-12, voz_efectos.py): el hueco sin voz ni música es a propósito; en la mezcla no cuenta como silencio.
+_cortes = [(x['in'] - 0.15, x['out'] + 0.15) for x in plan.get('voz', []) if x.get('tipo') == 'corte' and 'error' not in x]
 for pista, umbral, d, que in [(str(P / 'assets/voice.wav'), -38, 0.6, 'pausa sin cortar en la voz'), (MP4, -45, 0.4, 'silencio en la mezcla')]:
     for a, b in re.findall(r'silence_start: ([\d.]+)[\s\S]*?silence_end: ([\d.]+)', ff('-i', pista, '-vn', '-af', f'silencedetect=noise={umbral}dB:d={d}', '-f', 'null', '-')):
         if float(a) < LEN - (_cierre if que.startswith('pausa') else 0) - 0.8:   # el final de la voz, tras el "sígueme", no cuenta
             if que.startswith('pausa') and _giros and float(b) - float(a) <= 0.9:
                 _giros -= 1; medidas.setdefault('pausas_giro', []).append(round(float(a), 2)); continue
+            if que.startswith('silencio') and any(c0 <= float(a) and float(b) <= c1 for c0, c1 in _cortes):
+                medidas.setdefault('cortes_voz', []).append(round(float(a), 2)); continue
             fallos.append({'s': round(float(a), 1), 'que': f'{que} de {float(b) - float(a):.2f} s'})
 
 # 5. Cada empalme: un clic es un salto brusco de la señal. El mayor salto entre muestras en los 5 ms del empalme frente
