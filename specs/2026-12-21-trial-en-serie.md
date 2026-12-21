@@ -115,3 +115,14 @@ el guion. No se inventan ganchos con promesas ni cifras.
 ## Bitácora
 
 - 21-12: spec escrito. Rama `feat/trial-en-serie`, worktree `montar-reels-trial`.
+- 21-12, fase 0: fichas `min60a..e` (copias de la voz y de las palabras con su clave; copia
+  previa de `palabras.json` en `motor-datos/copias/`). Entregadas A (rótulo), B (empieza con su
+  cara), D (sin música) en `2 PARA SUBIR/2 TRIAL/2026-12-21 - minuto 60/`, -16,6 LUFS.
+  Aprendido para la fase 1:
+  - La puerta del plan para C y D por "igual que min60" (no ve música ni tamaño de subtítulos):
+    la puerta tiene que saber que es un trial y exigir UNA diferencia, no muchas.
+  - `subsGrandes` solo pasa de 54 a 62 px: no se nota en el móvil. Descartada C. Una variable
+    tiene que verse en el primer segundo o no mide nada.
+  - El render se cortó dos veces por falta de memoria del equipo (varias sesiones + Chrome):
+    la fase 4 tiene que renderizar de noche o con el equipo libre.
+  - Pendiente: E (blanco y negro), cortada a mitad de render.
