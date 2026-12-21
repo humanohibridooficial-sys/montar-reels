@@ -98,6 +98,20 @@ el guion. No se inventan ganchos con promesas ni cifras.
 - Cambiar lo que dice Luismi o generar voz.
 - Tocar hh-kpi.
 
+## Lo que dice la API de Meta (doc oficial, leída el 21-12)
+
+- Publicar trial por API existe: `trial_params` en `POST /<IG_ID>/media` con `media_type=REELS`,
+  `graduation_strategy` `MANUAL` o `SS_PERFORMANCE` (changelog 03-12-2025). Permiso
+  `instagram_content_publish`. Límite 50 o 100 por 24 h (la doc se contradice): leer
+  `GET /<IG_ID>/content_publishing_limit`. No se usa (decisión 1), queda anotado.
+- IG Media **no tiene campo de trial ni de graduación** y la doc no dice si `/media` los lista:
+  la comprobación de la fase 3 sigue en pie. Si algún día se publica por API, guardar el id al publicar.
+- `reels_skip_rate` existe (estimada, "en desarrollo") y los insights tardan hasta 48 h.
+  hh-kpi `lib/instagram.ts` ya lee `reels_skip_rate`, `ig_reels_avg_watch_time` e
+  `ig_reels_video_view_total_time`; ninguna deprecada. Comparar versiones a partir de 48 h.
+- Un reel orgánico se puede convertir en anuncio (`source_instagram_media_id`), salvo con música
+  con copyright: seguir con música libre.
+
 ## Bitácora
 
 - 21-12: spec escrito. Rama `feat/trial-en-serie`, worktree `montar-reels-trial`.
