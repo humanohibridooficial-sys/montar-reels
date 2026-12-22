@@ -565,6 +565,10 @@ if F.get('sfx'):
     plan['sfxFicha'] = [[cue(c), f_, db] for c, f_, db in F['sfx']]
 if F.get('musicaCaida'):
     plan['musicaCaida'] = [cue(F['musicaCaida'][0]), cue(F['musicaCaida'][1]), F['musicaCaida'][2]]
+# 21-12 (opcional, para mezcla.py): "voz" [{tipo: eco|telefono|grave|reverb|corte, in: cue, out: cue, dur}] efectos de
+# voz (voz_efectos.py). Solo va a plan.json, no al HTML; una cue que no existe la para la puerta del plan.
+import voz_efectos
+VOZ_EF = {'voz': voz_efectos.resolver(F['voz'], cue)} if F.get('voz') else {}
 JS = JS.replace('\\\\', '\\')   # en build.py el código va dentro de una cadena de Python: su doble barra es una sola en el HTML
 # Lo que es opcional en una ficha se protege; la música la pone mezcla.py.
 for a_, b_ in [
@@ -616,7 +620,7 @@ JS = JS.replace('__PLAN__', json.dumps(plan, ensure_ascii=False))
 s = s.replace("  tl.set({}, {}, LEN);                                            // the film is as long as the talk",
               JS + "\n  OM.music({ off: true });\n  tl.set({}, {}, LEN);                                            // the film is as long as the talk")
 (P / 'index.html').write_text(s, encoding='utf-8')
-json.dump({**plan, **SONIDO, 'tarjetas': TCAJAS}, open(P / 'plan.json', 'w', encoding='utf-8'), ensure_ascii=False)
+json.dump({**plan, **SONIDO, 'tarjetas': TCAJAS, **VOZ_EF}, open(P / 'plan.json', 'w', encoding='utf-8'), ensure_ascii=False)
 # La plantilla carga assets/sound.wav; con la música apagada no se genera, así que se deja uno en silencio.
 run('ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-t', str(LEN), str(P / 'assets/sound.wav'))
 print('LEN', LEN, '| palabras', len(words), '| zoom', len(zoom), '| b-roll', len(spans))

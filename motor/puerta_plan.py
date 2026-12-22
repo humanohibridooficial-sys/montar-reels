@@ -126,6 +126,9 @@ for x in p.get('tarjetas', []):
 for b in p.get('brollIA', []):
     if not b['marcado']:
         fallos.append(f"b-roll {b['id']}: es un clip generado con IA (biblioteca.json) y la ficha no lo marca con \"ia\": true")
+# Efectos de voz (21-12): tipo conocido, palabras que existen, in antes que out, como mucho 3 y sin solaparse.
+from voz_efectos import validar as validar_voz
+fallos += validar_voz(p.get('voz', []), LEN)
 
 # Variedad: "no sota, caballo y rey" (10-10). Falla si gancho y juego de recursos calcan una de las 3 últimas.
 gancho = sorted({tipo for t, tipo in ev if t < 2.0 and tipo not in ('zoom', 'clave')})

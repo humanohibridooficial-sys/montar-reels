@@ -28,6 +28,16 @@ No repitas tono en dos piezas seguidas salvo que el guion lo pida (lo mira el di
 | Subtítulos | 1-3 palabras y la palabra clave "vestida de rótulo": debajo, grande y en tu color, entrando cuando la dices | `subt_rotulo` en la spec |
 | Cierre | "sígueme" o "comenta la palabra" en los últimos 1-2 s | rótulo PNG o `cta` |
 
+## Efectos de voz (campo `voz` de la ficha; como mucho 3 por pieza, uno por motivo)
+| Efecto | Cuándo |
+|---|---|
+| `eco` | remate en la palabra clave que cierra una frase, con pausa detrás (a mitad de frase no se oye) |
+| `telefono` | citar a otro: lo que dice el padre, el míster, el comentario de un seguidor |
+| `grave` | el momento dramático, una frase corta de peso; mismo ritmo, solo más grave |
+| `corte` | silencio seco de 0,3-0,6 s justo antes de la frase que cambia el reel (el giro); calla también la música |
+| `reverb` | vestuario o estadio: recordar una charla, una arenga, "lo que se oye en el campo" |
+Ejemplo: `"voz": [{"tipo": "corte", "in": "pero", "dur": 0.4}, {"tipo": "eco", "in": "semana", "out": "semana>"}]`
+
 ## Lo que hacen los anuncios que más tiempo llevan activos
 Nombran al público en el segundo 0 con texto en pantalla, llevan texto desde el primer fotograma (1-3
 palabras, la clave en color) y cambian de plano o de texto cada 1-2 s. Ninguno abre con logo, saludo,
