@@ -9,13 +9,19 @@
 #   Y uno con "sinSubs": true lo esconde aunque su tipo no lo haga (20-11, revisor 94: la palabra "detras" a la altura del subtítulo).
 #   extras [{tipo, in: cue, out: cue, ...}] (recursos del 30-10, ver el apartado 5).  Una cue es "palabra", "palabra#2"
 #   (la segunda vez que sale en el montaje), "palabra#2>" (su final) o un número (segundo del montaje).
+#   22-12 (fichas que escribe ganchos.py): "gancho" [in, out] (s de la toma) va DELANTE del cuerpo; las cues de la ficha
+#   siguen siendo las del cuerpo (una palabra se busca a partir del gancho; un número > 0 se corre lo que dure el gancho).
+#   "vozDe": la voz limpia y las palabras son las de esa pieza (la base). Sin las dos claves, todo igual que antes.
 import json, subprocess, re, sys, shutil, pathlib, html
 
 N = sys.argv[1]
 from rutas import CONTENIDO, TOMAS, FICHAS, PALABRAS, VOZ, RENDER, PLANTILLA, SCRIPTS, PY_SILUETA, PERFIL, REUTILIZABLES, DATOS
 from estilo import CSS, JS
+import ganchos
 F = json.load(open(FICHAS / f'{N}.json', encoding='utf-8'))
 P = RENDER / f'p{N}'
+VN = F.get('vozDe', N)   # de qué pieza son la voz limpia y las palabras
+GANCHO = F.get('gancho')
 # Con carpeta: relativa a carpeta_contenido. Sin ella, en carpeta_tomas (las DJI) o en carpeta_contenido (las del móvil, m1-m7).
 SRC = CONTENIDO / F['video'] if '/' in F['video'] or not (TOMAS / F['video']).exists() else TOMAS / F['video']
 def run(*a):
@@ -46,14 +52,20 @@ def recortar(keep, quitar, pausas):
             out.append([round(cur, 3), round(b, 3)])
     return out
 
-_sd = subprocess.run(['ffmpeg', '-hide_banner', '-i', str(VOZ / f'{N}-limpio.wav'), '-af', 'silencedetect=noise=-38dB:d=0.35',
+_sd = subprocess.run(['ffmpeg', '-hide_banner', '-i', str(VOZ / f'{VN}-limpio.wav'), '-af', 'silencedetect=noise=-38dB:d=0.35',
                       '-f', 'null', '-'], capture_output=True, text=True).stderr
 PAUSAS = [(float(a), float(b)) for a, b in re.findall(r'silence_start: ([\d.]+)[\s\S]*?silence_end: ([\d.]+)', _sd)] if F.get('apretar', True) else []
 KEEP = recortar(F['keep'], F.get('quitar', []), PAUSAS)
+# 22-12: el gancho, recortado como el cuerpo (fuera el silencio grabado antes y después), va delante
+KEEP_G = recortar([GANCHO], F.get('quitar', []), PAUSAS) if GANCHO else []
+if GANCHO and not KEEP_G:
+    sys.exit(f'{N}: el gancho {GANCHO} se queda vacío al quitar los silencios; revisa sus segundos')
+NG = len(KEEP_G)
+KEEP = KEEP_G + KEEP
 # Un tramo no acaba a mitad de palabra (30-10: el 76 cortaba "banquillo" en 46,15 y la voz seguía hasta 46,31).
 # Si al final del tramo aún hay voz, se alarga hasta el silencio siguiente + 0,08 s (o la mitad del silencio, si es corto, para no
 # coger el arranque de la palabra de después): como mucho 0,4 s y sin pisar el tramo de después.
-_sd = subprocess.run(['ffmpeg', '-hide_banner', '-i', str(VOZ / f'{N}-limpio.wav'), '-af', 'silencedetect=noise=-38dB:d=0.06',
+_sd = subprocess.run(['ffmpeg', '-hide_banner', '-i', str(VOZ / f'{VN}-limpio.wav'), '-af', 'silencedetect=noise=-38dB:d=0.06',
                       '-f', 'null', '-'], capture_output=True, text=True).stderr
 _sil = [(float(a), float(b)) for a, b in re.findall(r'silence_start: ([\d.]+)[\s\S]*?silence_end: ([\d.]+)', _sd)]
 for i, (a, b) in enumerate(KEEP):
@@ -68,7 +80,7 @@ for i, (a, b) in enumerate(KEEP):
     if sig:
         KEEP[i][1] = round(min(sig[0][0] + 0.08, (sig[0][0] + sig[0][1]) / 2, tope), 3)
 # El "sígueme" no se puede cortar: el último tramo acaba 0,15 s después de que acabe la voz de verdad.
-_sd = subprocess.run(['ffmpeg', '-hide_banner', '-i', str(VOZ / f'{N}-limpio.wav'), '-af', 'silencedetect=noise=-38dB:d=0.3',
+_sd = subprocess.run(['ffmpeg', '-hide_banner', '-i', str(VOZ / f'{VN}-limpio.wav'), '-af', 'silencedetect=noise=-38dB:d=0.3',
                       '-f', 'null', '-'], capture_output=True, text=True).stderr
 _b = KEEP[-1][1]
 _fin = [float(s) for s, e in re.findall(r'silence_start: ([\d.]+)[\s\S]*?silence_end: ([\d.]+)', _sd)
@@ -108,16 +120,18 @@ LEN = round(sum(b - a for a, b in KEEP), 3)
 FPS = 30
 KEEP = [[round(round(a * FPS) / FPS, 4), round(round(b * FPS) / FPS, 4)] for a, b in KEEP]
 LEN = round(sum(b - a for a, b in KEEP), 3)
-sel = '+'.join(f'between(n,{round(a * FPS)},{round(b * FPS) - 1})' for a, b in KEEP)
+DESPL = round(sum(b - a for a, b in KEEP[:NG]), 3)   # lo que dura el gancho en el montaje (0 sin gancho)
+# 22-12: sin gancho, el select de siempre; con el gancho grabado después del cuerpo, una entrada de la toma por tanda
+EXTRA_SRC, VSEL = ganchos.video(KEEP, FPS)
 # "cierre" (ficha, opcional, 10-11 marca4): segundos sin voz tras la última palabra. La imagen se queda en su último
 # fotograma y el audio en silencio; el b-roll y los rótulos del cierre entran con cue numérica (> fin de la voz).
 CIERRE = float(F.get('cierre', 0))
-parts = f"[0:v]fps={FPS},select='{sel}',setpts=N/{FPS}/TB" + (f',tpad=stop_mode=clone:stop_duration={CIERRE}' if CIERRE else '') + VF_LUT + '[v];' + ''.join(
+parts = VSEL + (f',tpad=stop_mode=clone:stop_duration={CIERRE}' if CIERRE else '') + VF_LUT + '[v];' + ''.join(
     f'[1:a]atrim={a}:{b},asetpts=PTS-STARTPTS,afade=t=in:d=0.015,afade=t=out:st={round(b - a - 0.015, 3)}:d=0.015[a{i}];'
     for i, (a, b) in enumerate(KEEP))
 cat = ''.join(f'[a{i}]' for i in range(len(KEEP))) + f'concat=n={len(KEEP)}:v=0:a=1' + (f',apad=pad_dur={CIERRE}' if CIERRE else '') + '[a]'
 LEN = round(LEN + CIERRE, 3)
-run('ffmpeg', '-v', 'error', '-y', '-i', str(SRC), '-i', str(VOZ / f'{N}-limpio.wav'), '-filter_complex', parts + cat,
+run('ffmpeg', '-v', 'error', '-y', '-i', str(SRC), '-i', str(VOZ / f'{VN}-limpio.wav'), *['-i', str(SRC)] * EXTRA_SRC, '-filter_complex', parts + cat,
     '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-crf', '17', '-preset', 'medium', '-pix_fmt', 'yuv420p',
     '-c:a', 'aac', '-b:a', '192k', str(P / 'assets/talk.mp4'))
 run('ffmpeg', '-v', 'error', '-y', '-i', str(P / 'assets/talk.mp4'), '-vn',
@@ -154,7 +168,7 @@ FIX = F.get('fix', {})
 # sobre la palabra de antes y el "quitar" no la saca (marca3: "es tocamos", el "es" no suena tras el corte).
 BORRAR = {round(t, 2) for t in F.get('borrarPalabras', [])}
 words = []
-for seg in json.load(open(PALABRAS, encoding='utf-8'))[f'{N}-limpio.wav']:
+for seg in json.load(open(PALABRAS, encoding='utf-8'))[f'{VN}-limpio.wav']:
     for w in seg['words']:
         if round(w['start'], 2) in BORRAR:
             continue
@@ -166,19 +180,12 @@ for seg in json.load(open(PALABRAS, encoding='utf-8'))[f'{N}-limpio.wav']:
         if e is None:   # whisper alarga la última palabra antes de un silencio: se recorta al final del tramo
             e = next(nuevo(b) for a, b in KEEP if a <= w['start'] <= b)
         words.append({'word': FIX.get(w['word'], w['word']), 'start': s, 'end': e})
+if GANCHO:   # las palabras del gancho vienen de más adelante en la toma: se ordenan por su sitio en el montaje
+    words.sort(key=lambda w: w['start'])
 norm = lambda x: re.sub(r'[^\wáéíóúüñ]', '', x.lower())
 
 def cue(c):
-    if isinstance(c, (int, float)):
-        return float(c)
-    fin = c.endswith('>')
-    c = c.rstrip('>')
-    w, _, n = c.partition('#')
-    n = int(n or 1)
-    hits = [x for x in words if norm(x['word']) == norm(w)]
-    if len(hits) < n:
-        raise KeyError(f'cue {c!r}: sale {len(hits)} veces')
-    return round(hits[n - 1]['end' if fin else 'start'], 3)
+    return ganchos.cue(c, words, norm, DESPL)
 
 side = {'source': 'assets/voice.wav', 'duration': LEN, 'precision': 'asr-python', 'words': words}
 json.dump(side, open(P / 'assets/voice.words.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
@@ -620,7 +627,9 @@ JS = JS.replace('__PLAN__', json.dumps(plan, ensure_ascii=False))
 s = s.replace("  tl.set({}, {}, LEN);                                            // the film is as long as the talk",
               JS + "\n  OM.music({ off: true });\n  tl.set({}, {}, LEN);                                            // the film is as long as the talk")
 (P / 'index.html').write_text(s, encoding='utf-8')
-json.dump({**plan, **SONIDO, 'tarjetas': TCAJAS, **VOZ_EF}, open(P / 'plan.json', 'w', encoding='utf-8'), ensure_ascii=False)
+# 22-12: una versión de ganchos.py dice de qué base sale, para que la puerta no compare entre sí las hermanas
+GEN = {'generadaDe': F['generadaDe'], 'gancho': [0, DESPL]} if F.get('generadaDe') else {}
+json.dump({**plan, **SONIDO, 'tarjetas': TCAJAS, **VOZ_EF, **GEN}, open(P / 'plan.json', 'w', encoding='utf-8'), ensure_ascii=False)
 # La plantilla carga assets/sound.wav; con la música apagada no se genera, así que se deja uno en silencio.
 run('ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-t', str(LEN), str(P / 'assets/sound.wav'))
 print('LEN', LEN, '| palabras', len(words), '| zoom', len(zoom), '| b-roll', len(spans))

@@ -20,6 +20,9 @@ import json, re, unicodedata, rutas
 t = json.load(open(rutas.FICHAS / '$1.json', encoding='utf-8'))['titulo']
 t = unicodedata.normalize('NFKD', t).encode('ascii', 'ignore').decode().lower()
 print(re.sub(r'[^a-z0-9]+', '-', t).strip('-'))"; }
+# 22-12: una ficha con "ganchos" (una toma, varios ganchos) se cambia por sus versiones <n>a, <n>b... (ganchos.py las
+# escribe) y se montan aquí en serie, una detrás de otra, como cualquier pieza. Las fichas sin "ganchos" pasan tal cual.
+set -- $(PYTHONIOENCODING=utf-8 python ganchos.py expandir "$@")
 for n in "$@"; do
   P="$RENDER/p$n"; LOG="$RENDER/p$n.montar.log"
   if [ -z "$SALTAR_MONTAR" ]; then
