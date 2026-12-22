@@ -573,6 +573,8 @@ plan = {
                    + [x['out'] + 0.1 for x in EXTRAS if x['tipo'] in ('cortinilla', 'logo', 'mapa', 'lista') and x['out'] <= fol]), fol],
     # "sinTarjeta": true (87, 09-11): la tarjeta va fuera de pantalla (followTop 3000) y no debe esconder los subtítulos del CTA.
     'followEnSubs': FOLLOW_TOP != 300 and not F.get('sinTarjeta'), 'topsEnSubs': TOPS_TOP != 300,
+    # 22-12 (duelosA, Luismi): índices de "tops" durante los que no sale el subtítulo (el gancho repetía lo mismo debajo)
+    'topsSinSubs': [int(k) for k in F.get('topsSinSubs', [])],
     'claves': [norm(x) for x in F.get('claves', [])], 'serif': [norm(x) for x in F.get('serif', [])],
     'tops': [[cue(t[0]), cue(t[1]), t[2], t[3], t[4]] for t in TOPS],
     'extras': EXTRAS,
@@ -608,7 +610,8 @@ for a_, b_ in [
      # 20-11 (revisor 99): con topsEnSubs el subtítulo solo se ocultaba con un set mientras estaba el titular, y el trozo
      # de frase que caía fuera parpadeaba antes o repetía la clave después. Ahora el titular es una ventana más: sus
      # palabras no forman bloque y el bloque anterior se corta en su entrada.
-     "    ...(PLAN.topsEnSubs ? PLAN.tops.map((t) => [t[0], t[1]]) : [])].filter(Boolean);"),
+     # 22-12 (duelosA): "topsSinSubs" hace lo mismo solo con esos titulares, aunque vayan arriba.
+     "    ...PLAN.tops.filter((t, i) => PLAN.topsEnSubs || (PLAN.topsSinSubs || []).includes(i)).map((t) => [t[0], t[1]])].filter(Boolean);"),
     # 20-11 (revisor 99): un bloque que una ventana CORTA y deja en menos de 0,45 s es un destello: no se pinta.
     # Solo los cortados por una ventana: un bloque corto normal (una palabra suelta) se queda.
     ("    const t1 = Math.min(nb ? nb[0].start : LEN, bk[bk.length - 1].end + 0.6, corte);\n",
