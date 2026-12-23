@@ -527,7 +527,9 @@ s = s.replace('  <video id="talk" class="clip" data-om-id="talk" data-var-src="t
 # Reencuadres: un tamaño distinto en cada frase nueva (tras punto, coma larga o empalme), como sus cambios de cámara.
 ESC = F.get('esc', [1.0, 1.15, 1.05, 1.22])
 zoom, k, last = [[0, F.get('zoom0', 1.12)]], 1, 0
-joins = [round(sum(b - a for a, b in KEEP[:n]), 3) for n in range(1, len(KEEP))]
+# 22-12 (revisor duelosB): el empalme redondeado a ms (13,067) caía después de su fotograma (13,0667) y el zoom del
+# corte entraba un fotograma tarde. Se ajusta al fotograma del corte, 1 ms antes para que el set lo pinte ya en él.
+joins = [round(round(sum(b - a for a, b in KEEP[:n]) * FPS) / FPS - 0.001, 4) for n in range(1, len(KEEP))]
 # "punch" (ficha): cues donde el plano se acerca de golpe, para no dejar más de 2,5 s de cara igual (revisor 82, 09-11).
 PUNCH = sorted(cue(c) for c in F.get('punch', []))
 # "reencuadres" (ficha, 10-11 revisor marca4): cues donde el plano alterna de escala (ESC), sin el salto acumulado del punch.
@@ -552,6 +554,9 @@ for n, w in enumerate(words[1:], 1):
         last = round(last + 2.6, 3); zoom.append([last, ESC[k % len(ESC)]]); k += 1
     if (nueva and w['start'] - last >= 1.8) or w['start'] - last > 2.6 or (cut is not None and F.get('punch') and t - last >= 0.8):
         zoom.append([t, ESC[k % len(ESC)]]); k += 1; last = t
+# 22-12: un punch o reencuadre pegado a un empalme (milésimas después, o hasta 0,1 s antes si whisper adelanta la
+# palabra al otro lado del corte, duelosC 30,03) va al fotograma del empalme: si no, el plano salta dos veces.
+zoom = [[next((j for j in joins if -0.1 <= t_ - j < 0.02), t_), z_] for t_, z_ in zoom]
 # "planoQuieto" (ficha, 15-11 revisor 64): [[cue, cue]] tramos sin reencuadres (un titular encima de la cabeza): el plano
 # se queda a 1,0 y los cambios de dentro se quitan; al acabar vuelve la escala que tocaba.
 for a_, b_ in [(cue(a), cue(b)) for a, b in F.get('planoQuieto', [])]:
