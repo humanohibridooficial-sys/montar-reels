@@ -135,10 +135,11 @@ gancho = sorted({tipo for t, tipo in ev if t < 2.0 and tipo not in ('zoom', 'cla
 recursos = sorted({tipo for _, tipo in ev if tipo not in ('zoom', 'clave', 'seguir')})
 usados = json.load(open(USADOS, encoding='utf-8')) if USADOS.exists() else []
 # 31-10: las opciones A y B de un trial (27a y 27b) son a propósito el mismo montaje con otro gancho: entre ellas no se comparan.
+# 22-12 (duelosA/B/C): también con la letra en mayúscula y una tercera variante C.
 # 22-12: las versiones de una toma con varios ganchos (ganchos.py) son el mismo cuerpo a propósito: tampoco se comparan
 # entre sí ni con su base. Solo cuando plan.json trae "generadaDe"; sin él, igual que antes.
 G = p.get('generadaDe')
-hermana = lambda q: re.sub(r'[ab]$', '', q) == re.sub(r'[ab]$', '', N) or bool(G and re.fullmatch(re.escape(G) + '[a-f]?', q))
+hermana = lambda q: re.sub(r'[abc]$', '', q, flags=re.I) == re.sub(r'[abc]$', '', N, flags=re.I) or bool(G and re.fullmatch(re.escape(G) + '[a-f]?', q))
 for u in [u for u in usados if not hermana(u['pieza'])][-3:]:
     r = set(u['recursos'])
     jac = len(r & set(recursos)) / max(1, len(r | set(recursos)))

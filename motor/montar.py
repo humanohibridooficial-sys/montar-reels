@@ -16,7 +16,7 @@ import json, subprocess, re, sys, shutil, pathlib, html
 
 N = sys.argv[1]
 from rutas import CONTENIDO, TOMAS, FICHAS, PALABRAS, VOZ, RENDER, PLANTILLA, SCRIPTS, PY_SILUETA, PERFIL, REUTILIZABLES, DATOS
-from estilo import CSS, JS
+from estilo import CSS, JS, REALISMO
 import ganchos
 F = json.load(open(FICHAS / f'{N}.json', encoding='utf-8'))
 P = RENDER / f'p{N}'
@@ -103,6 +103,15 @@ if LUT:
     _l = (P / 'assets/lut.cube').as_posix().replace(':', r'\:')
     VF_LUT = (f",split[lo][ll];[ll]lut3d=file='{_l}',format=yuv420p[lt];"
               f"[lo][lt]blend=all_mode=normal:all_opacity={float(LUT.get('fuerza', 0.6))}")
+# "color" (ficha, opcional, 10-12): "realismo" pone la capa de realismo de estilo.py en la toma y el b-roll, debajo
+# de los rótulos. Con ella, acabado.py no aplica su grado de marca encima (solo el grano), para no teñir dos veces.
+COLOR = F.get('color')
+if COLOR and LUT:
+    sys.exit('la ficha lleva "lut" y "color" a la vez: es una u otra')
+if COLOR == 'realismo':
+    VF_LUT += ',' + REALISMO
+elif COLOR:
+    sys.exit(f'color desconocido en la ficha: {COLOR} (vale "realismo")')
 
 def nuevo(t):
     acc = 0.0
@@ -134,6 +143,17 @@ LEN = round(LEN + CIERRE, 3)
 run('ffmpeg', '-v', 'error', '-y', '-i', str(SRC), '-i', str(VOZ / f'{VN}-limpio.wav'), *['-i', str(SRC)] * EXTRA_SRC, '-filter_complex', parts + cat,
     '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-crf', '17', '-preset', 'medium', '-pix_fmt', 'yuv420p',
     '-c:a', 'aac', '-b:a', '192k', str(P / 'assets/talk.mp4'))
+# "profundidad" (ficha, opcional, 10-12): {"desenfoque": 0-1}. Desenfoca el fondo de la toma según un mapa de
+# profundidad (Video Depth Anything, GPU local), en degradado: tú nítido, el campo como con un objetivo abierto.
+# Va antes de "detras", que recorta la silueta sobre esta misma toma. Entorno: ~/.venvs/ia.
+PROF = F.get('profundidad')
+if PROF and PROF.get('desenfoque'):
+    _py = pathlib.Path.home() / '.venvs/ia/Scripts/python.exe'
+    if not _py.exists():
+        _py = pathlib.Path.home() / '.venvs/ia/bin/python'
+    run(str(_py), str(SCRIPTS / 'fondo_profundidad.py'), str(P / 'assets/talk.mp4'), str(P / 'assets/talk-prof.mp4'),
+        str(float(PROF['desenfoque'])))
+    shutil.move(P / 'assets/talk-prof.mp4', P / 'assets/talk.mp4')
 run('ffmpeg', '-v', 'error', '-y', '-i', str(P / 'assets/talk.mp4'), '-vn',
     # 30-10: las tomas del DJI saturan (27 golpes en el 76) y la voz cae 20 dB por encima de 2,5 kHz (suena apagada):
     # se reconstruyen los picos recortados, se quita algo de barro y se le devuelve presencia y aire antes del de-esser.
@@ -514,7 +534,9 @@ s = s.replace('  <video id="talk" class="clip" data-om-id="talk" data-var-src="t
 # Reencuadres: un tamaño distinto en cada frase nueva (tras punto, coma larga o empalme), como sus cambios de cámara.
 ESC = F.get('esc', [1.0, 1.15, 1.05, 1.22])
 zoom, k, last = [[0, F.get('zoom0', 1.12)]], 1, 0
-joins = [round(sum(b - a for a, b in KEEP[:n]), 3) for n in range(1, len(KEEP))]
+# 22-12 (revisor duelosB): el empalme redondeado a ms (13,067) caía después de su fotograma (13,0667) y el zoom del
+# corte entraba un fotograma tarde. Se ajusta al fotograma del corte, 1 ms antes para que el set lo pinte ya en él.
+joins = [round(round(sum(b - a for a, b in KEEP[:n]) * FPS) / FPS - 0.001, 4) for n in range(1, len(KEEP))]
 # "punch" (ficha): cues donde el plano se acerca de golpe, para no dejar más de 2,5 s de cara igual (revisor 82, 09-11).
 PUNCH = sorted(cue(c) for c in F.get('punch', []))
 # "reencuadres" (ficha, 10-11 revisor marca4): cues donde el plano alterna de escala (ESC), sin el salto acumulado del punch.
@@ -539,6 +561,9 @@ for n, w in enumerate(words[1:], 1):
         last = round(last + 2.6, 3); zoom.append([last, ESC[k % len(ESC)]]); k += 1
     if (nueva and w['start'] - last >= 1.8) or w['start'] - last > 2.6 or (cut is not None and F.get('punch') and t - last >= 0.8):
         zoom.append([t, ESC[k % len(ESC)]]); k += 1; last = t
+# 22-12: un punch o reencuadre pegado a un empalme (milésimas después, o hasta 0,1 s antes si whisper adelanta la
+# palabra al otro lado del corte, duelosC 30,03) va al fotograma del empalme: si no, el plano salta dos veces.
+zoom = [[next((j for j in joins if -0.1 <= t_ - j < 0.02), t_), z_] for t_, z_ in zoom]
 # "planoQuieto" (ficha, 15-11 revisor 64): [[cue, cue]] tramos sin reencuadres (un titular encima de la cabeza): el plano
 # se queda a 1,0 y los cambios de dentro se quitan; al acabar vuelve la escala que tocaba.
 for a_, b_ in [(cue(a), cue(b)) for a, b in F.get('planoQuieto', [])]:
@@ -560,6 +585,8 @@ plan = {
                    + [x['out'] + 0.1 for x in EXTRAS if x['tipo'] in ('cortinilla', 'logo', 'mapa', 'lista') and x['out'] <= fol]), fol],
     # "sinTarjeta": true (87, 09-11): la tarjeta va fuera de pantalla (followTop 3000) y no debe esconder los subtítulos del CTA.
     'followEnSubs': FOLLOW_TOP != 300 and not F.get('sinTarjeta'), 'topsEnSubs': TOPS_TOP != 300,
+    # 22-12 (duelosA, Luismi): índices de "tops" durante los que no sale el subtítulo (el gancho repetía lo mismo debajo)
+    'topsSinSubs': [int(k) for k in F.get('topsSinSubs', [])],
     'claves': [norm(x) for x in F.get('claves', [])], 'serif': [norm(x) for x in F.get('serif', [])],
     'tops': [[cue(t[0]), cue(t[1]), t[2], t[3], t[4]] for t in TOPS],
     'extras': EXTRAS,
@@ -599,7 +626,8 @@ for a_, b_ in [
      # 20-11 (revisor 99): con topsEnSubs el subtítulo solo se ocultaba con un set mientras estaba el titular, y el trozo
      # de frase que caía fuera parpadeaba antes o repetía la clave después. Ahora el titular es una ventana más: sus
      # palabras no forman bloque y el bloque anterior se corta en su entrada.
-     "    ...(PLAN.topsEnSubs ? PLAN.tops.map((t) => [t[0], t[1]]) : [])].filter(Boolean);"),
+     # 22-12 (duelosA): "topsSinSubs" hace lo mismo solo con esos titulares, aunque vayan arriba.
+     "    ...PLAN.tops.filter((t, i) => PLAN.topsEnSubs || (PLAN.topsSinSubs || []).includes(i)).map((t) => [t[0], t[1]])].filter(Boolean);"),
     # 20-11 (revisor 99): un bloque que una ventana CORTA y deja en menos de 0,45 s es un destello: no se pinta.
     # Solo los cortados por una ventana: un bloque corto normal (una palabra suelta) se queda.
     ("    const t1 = Math.min(nb ? nb[0].start : LEN, bk[bk.length - 1].end + 0.6, corte);\n",

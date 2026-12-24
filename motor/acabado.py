@@ -15,6 +15,10 @@ ENTRA, SALE = P / f'p{N}-final.mp4', P / f'p{N}-acabado.mp4'
 GRADO = ('eq=contrast=1.07:saturation=1.10:gamma=0.97,'
          'colorbalance=rs=-0.03:gs=-0.01:bs=0.04:rh=0.03:gh=0.015:bh=-0.02,'
          'unsharp=5:5:0.35:5:5:0,vignette=angle=PI/6,noise=alls=3:allf=t')
+# 10-12: si la ficha lleva "color": "realismo", la toma ya salió de montar.py con la capa de realismo: aquí solo grano.
+FICHA = json.load(open(rutas.FICHAS / f'{N}.json', encoding='utf-8'))
+if FICHA.get('color') == 'realismo':
+    GRADO = 'noise=alls=3:allf=t'
 v = [f'setpts=PTS/{VEL}'] if VEL != 1.0 else []
 if COLOR:
     v.append(GRADO)
@@ -35,7 +39,7 @@ print(f'{N} acabado {"OK" if ok else "FALLO"} | {dur:.2f} s | {lufs} LUFS | pico
 if not ok:
     sys.exit(1)
 
-t = json.load(open(rutas.FICHAS / f'{N}.json', encoding='utf-8'))['titulo']
+t = FICHA['titulo']
 slug = re.sub(r'[^a-z0-9]+', '-', unicodedata.normalize('NFKD', t).encode('ascii', 'ignore').decode().lower()).strip('-')
 F = subprocess.run([sys.executable, 'destino.py', str(rutas.SALIDA), N, slug], capture_output=True, text=True,
                    encoding='utf-8').stdout.strip()
