@@ -130,24 +130,12 @@ for f, _, _ in E:
     ins += ['-i', str(LIB / f)]
 byn = plan['byn'] or [-1, -1]
 caida = plan.get('musicaCaida')   # 17-11 marca6: [t0, t1, dB], la música baja en ese tramo (sin la clave, nada cambia)
-CAIDA = f"volume={caida[2]}dB:enable='between(t,{caida[0]},{caida[1]})'," if caida else ''
-fc = [
-    # música: normalizada, EQ que le quita medios donde vive la voz, ahogada en el blanco y negro, fundido al final
-    (f'[2:a]atrim=0:{LEN},asetpts=PTS-STARTPTS,loudnorm=I=-14:TP=-2,volume={FONDO_DB}dB,'
-     f'equalizer=f=1200:t=o:w=1.4:g=-5,equalizer=f=3000:t=o:w=1.2:g=-3,'
-     f"lowpass=f=700:enable='between(t,{byn[0]},{byn[1]})',{CAIDA}afade=t=out:st={LEN - 0.8}:d=0.8[mus]") if MUSICA else
-    f'[2:a]atrim=0:{LEN},asetpts=PTS-STARTPTS[mus]',   # sin música: silencio, para que el resto del grafo no cambie
-    # 05-12 Luismi (d045): "hay partes que no se me oye". La voz entraba tal cual (-33 LUFS en d045) y la música (~-29)
-    # quedaba por encima; el ducking (umbral 0.04) ni se enteraba. Se nivela la voz a -20 LUFS con presencia y algo de
-    # compresión antes de mezclar: así la música queda ~10 dB bajo ella, como dice la cabecera, y el ducking actúa.
-    f'[1:a]volume={VOZ_GANANCIA}dB,highpass=f=90,equalizer=f=3200:t=q:w=1.2:g=3,'
-    'acompressor=threshold=-24dB:ratio=2.5:attack=5:release=120:makeup=1.6,asplit=2[voz][sc]',   # makeup es factor lineal: 1.6 = +4 dB, lo que el compresor le quitaba (revisor d046)
-    '[mus][sc]sidechaincompress=threshold=0.04:ratio=3:attack=20:release=350:makeup=1[musd]',
-]
-for i, (f, t, g) in enumerate(E):
-    fc.append(f'[{3 + i}:a]aresample=48000,aformat=channel_layouts=stereo,volume={g - SFX_BAJA}dB,adelay={int(max(t, 0) * 1000)}:all=1[e{i}]')
-fc.append('[voz][musd]' + ''.join(f'[e{i}]' for i in range(len(E))) + f'amix=inputs={2 + len(E)}:normalize=0:duration=first,'
-          'loudnorm=I=-16:TP=-2:LRA=9[out]')
+# 21-12: efectos de voz de la ficha ("voz", ver voz_efectos.py). Sin la clave, el grafo es el de siempre.
+import voz_efectos
+VOZ_EF = plan.get('voz', [])
+if voz_efectos.validar(VOZ_EF, LEN):
+    sys.exit('efectos de voz mal puestos (pasa la puerta del plan):\n  ' + '\n  '.join(voz_efectos.validar(VOZ_EF, LEN)))
+fc = voz_efectos.grafo(LEN, bool(MUSICA), FONDO_DB, byn, caida, VOZ_GANANCIA, E, SFX_BAJA, VOZ_EF)
 subprocess.run(['ffmpeg', '-v', 'error', '-y', *ins, '-filter_complex', ';'.join(fc), '-map', '0:v', '-map', '[out]',
                 '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-t', str(LEN), sys.argv[2]], check=True)
 print(len(E), 'efectos:', ', '.join(f'{f[4:-4]}@{t:.1f}' for f, t, _ in E))

@@ -91,6 +91,20 @@ en primeros planos; nunca por defecto.
 | `barrido` | entrar en un bloque nuevo | solo `in` |
 | `logo` | La marca de quien edita en el cierre (≥ 0,8 s): su nombre o el de su cuenta, sacado de `motor-datos/perfil/perfil.json`, nunca FF360 si no es su marca | `texto` |
 
+## Una toma con varios ganchos (22-12)
+Si la toma trae el cuerpo una vez y los ganchos sueltos (cada uno con ~2 s de silencio antes y después), no escribas
+una ficha por gancho:
+1. `python {{REPO}}/motor/ganchos.py proponer <n>`: lista los trozos que parecen ganchos (y, si la ficha es el
+   borrador, el `keep` del cuerpo) y las DUDAS. No escribe nada. Si dice que no distingue ningún gancho o saca dudas,
+   no adivines: márcalos a mano mirando `palabras.json` o díselo al usuario.
+2. Confirma la lista (quita repeticiones y tomas falsas) y ponla en la ficha base: `"ganchos": [{"in", "out"}, ...]`
+   en segundos de la toma, sin pisar `keep`. `texto` es opcional; cualquier otra clave de un gancho (`tops`...)
+   sustituye a la de la base solo en esa versión. Como mucho 6 (a..f).
+3. Las cues de la base son las del cuerpo: el montaje pone el gancho delante, una palabra se busca después del
+   gancho y un número > 0 se corre lo que dure. El titular con cue 0 sale encima del gancho: que no pase de 9 s.
+4. `sh {{REPO}}/motor/montar.sh <n>` escribe `<n>a`, `<n>b`... (`ganchos.py generar <n> --seco` las enseña sin
+   escribir) y las monta en serie; cada una pasa su puerta y va a `2 PARA SUBIR/2 TRIAL` como trial.
+
 ## Antes de entregar: la puerta
 `python {{REPO}}/motor/montar.py <n>` y después `python {{REPO}}/motor/puerta_plan.py <n>`. La puerta falla si:
 - hay más de 3 s sin cambio o no hay gancho en el fotograma 0;

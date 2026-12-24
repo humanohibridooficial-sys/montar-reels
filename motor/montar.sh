@@ -20,6 +20,9 @@ import json, re, unicodedata, rutas
 t = json.load(open(rutas.FICHAS / '$1.json', encoding='utf-8'))['titulo']
 t = unicodedata.normalize('NFKD', t).encode('ascii', 'ignore').decode().lower()
 print(re.sub(r'[^a-z0-9]+', '-', t).strip('-'))"; }
+# 22-12: una ficha con "ganchos" (una toma, varios ganchos) se cambia por sus versiones <n>a, <n>b... (ganchos.py las
+# escribe) y se montan aquí en serie, una detrás de otra, como cualquier pieza. Las fichas sin "ganchos" pasan tal cual.
+set -- $(PYTHONIOENCODING=utf-8 python ganchos.py expandir "$@")
 for n in "$@"; do
   P="$RENDER/p$n"; LOG="$RENDER/p$n.montar.log"
   if [ -z "$SALTAR_MONTAR" ]; then
@@ -45,7 +48,8 @@ for n in "$@"; do
   rm -rf "$P/.om/cache/frames"
   PYTHONIOENCODING=utf-8 python revisar_export.py $n "$P/out/p$n-final.mp4" || { echo "$n NO SE ENTREGA: mira $P/out/qc.json"; continue; }
   PYTHONIOENCODING=utf-8 python puerta_plan.py $n --anotar > /dev/null || true
-  F=$(PYTHONIOENCODING=utf-8 python destino.py "$DEST" $n "$(slug $n)")
+  # 21-12: una versión (min60a..f) va en su carpeta de 2 TRIAL con portada, caption y QUE-CAMBIA.txt (destino.py)
+  F=$(PYTHONIOENCODING=utf-8 python destino.py "$DEST" $n "$(slug $n)") || { echo "$n SIN DESTINO: arregla la ficha (trial.cambio)"; continue; }
   cp "$P/out/p$n-final.mp4" "$F"
   echo "$n HECHO -> $F"
   echo "   para el revisor-montaje: $P/out/hoja.jpg y $P/out/qc.json"

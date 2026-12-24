@@ -920,7 +920,7 @@ def lanzar_fabrica(accion: str, corrida: str, hueco: str, pieza, motivo) -> str:
     pedido = os.path.join(carpeta, f"{corrida}.json")
     with open(pedido, "w", encoding="utf-8") as f:
         json.dump({"corrida": corrida, "accion": accion, "huecoId": hueco, "pieza": pieza,
-                   "motivo": motivo.strip()[:300] if isinstance(motivo, str) and motivo.strip() else None},
+                   "motivo": motivo.strip()[:4000] if isinstance(motivo, str) and motivo.strip() else None},
                   f, ensure_ascii=False, indent=1)
     return lanzar("fabrica", orden_fabrica(accion, corrida, pedido.replace("\\", "/")), "fabrica:" + hueco,
                   # cwd donde NO puede escribir: si fuera fabrica-output, podría dejarse un .claude/settings.json
