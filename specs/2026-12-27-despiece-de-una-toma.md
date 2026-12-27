@@ -41,3 +41,8 @@ La pantalla en la Lanzadera, el envío al PC, portada y caption por versión.
 - 27-12, segunda pasada: la misma toma más tres vídeos sueltos del mismo día. 3 ganchos fuertes, 1 cuerpo, 3 vídeos. Retranscritos:
   todas las palabras previstas (solo cambia un "lo"/"la" que Whisper oye distinto). Duran 72-79 s: largo; la orden pide ya
   cuerpos de 25-40 s, sin probar. El paso 2 está cubierto por tests, no por un vídeo real: esta toma no tiene cuerpo B.
+- 27-12, tercera pasada (Luismi: "si te vas a tomas en bruto, podrías probarlo"): cuatro tomas del mismo tema (gastar sin saber si
+  llegará) del 27-10, 19-11 y 10-12. 2 ganchos fuertes, 2 cuerpos; paso 1 (1A, 2A) y paso 2 (2B). Duran 51, 52 y 25 s.
+  Fallos que sacó y se arreglaron: Whisper sin puntos (`transcribir_toma.py --puntos`, solo aquí), frases largas (`partir`) y
+  salto de 5 dB entre micros (`niveles`; queda en menos de 2 dB).
+- Límite conocido: si se habla sin pausas, el "sígueme" puede quedar pegado al cuerpo y ese trozo no se aprovecha.

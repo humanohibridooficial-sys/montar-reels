@@ -7,6 +7,7 @@
 import importlib.util, json, pathlib, re, shutil, subprocess, sys
 
 PAUSA_FRASE = 0.6     # s de silencio que separan dos frases aunque no haya punto
+FRASE_MAX = 7.0       # s: una frase más larga (Whisper a veces no pone puntos) se parte por su pausa mayor
 PAUSA_MAX = 1.3       # s: una pausa mayor se recorta; las de antes del giro (1 s) se respetan
 GANCHO_MAX = 8.0
 CUERPO_MIN, CUERPO_MAX = 12.0, 80.0
@@ -56,6 +57,14 @@ bien. De las repeticiones entre gancho y cuerpo ya se encarga el programa.
 
 
 # ---- reglas puras -----------------------------------------------------------------------------------------------------
+def partir(ws):
+    """Una frase demasiado larga, partida por sus pausas mayores; nunca deja un trozo de menos de 3 palabras ni corta sin pausa."""
+    if ws[-1]['end'] - ws[0]['start'] <= FRASE_MAX or len(ws) < 6:
+        return [ws]
+    i = max(range(3, len(ws) - 2), key=lambda i: ws[i]['start'] - ws[i - 1]['end'])
+    return partir(ws[:i]) + partir(ws[i:]) if ws[i]['start'] - ws[i - 1]['end'] >= 0.1 else [ws]
+
+
 def frases(segs):
     """Las palabras de la toma agrupadas en frases (punto o pausa): [{in, out, texto, ws}]."""
     out, ws = [], []
@@ -64,7 +73,7 @@ def frases(segs):
         ws.append(w)
         sig = todas[i + 1] if i + 1 < len(todas) else None
         if sig is None or w['word'].rstrip('"»').endswith(('.', '?', '!', '…')) or sig['start'] - w['end'] >= PAUSA_FRASE:
-            out.append({'in': ws[0]['start'], 'out': ws[-1]['end'], 'texto': ' '.join(x['word'] for x in ws), 'ws': ws})
+            out += [{'in': t[0]['start'], 'out': t[-1]['end'], 'texto': ' '.join(x['word'] for x in t), 'ws': t} for t in partir(ws)]
             ws = []
     return out
 
@@ -183,8 +192,9 @@ def sin_muletilla(ws):
     return ws[1:] if len(ws) > 3 and ws[0]['word'].lower().strip(',.¿¡') in ('y', 'pero') else ws
 
 
-def orden_ffmpeg(tomas, ts_gancho, ts_resto, sale, arranque=0, rotulo=None):
+def orden_ffmpeg(tomas, ts_gancho, ts_resto, sale, arranque=0, rotulo=None, niveles=None):
     """Recorta y une. Una entrada por tramo (-ss): con un solo split, un gancho del final de la toma deja medio vídeo en memoria.
+    `niveles` (LUFS de cada toma): se igualan antes de unir; entre dos micros había 5 dB de salto justo tras el gancho.
     El gancho lleva su encuadre y su rótulo; en el resto, cada corte alterna un zoom leve para que no parezca un salto."""
     ts = ts_gancho + ts_resto
     ent, ps, n = [], [], len(ts)
@@ -195,7 +205,7 @@ def orden_ffmpeg(tomas, ts_gancho, ts_resto, sale, arranque=0, rotulo=None):
         # el gancho crece desde arriba: así queda techo para el rótulo
         zoom = '' if x == 1.0 else f'crop=iw/{x}:ih/{x}:(iw-ow)/2:{"0" if i < len(ts_gancho) else "(ih-oh)/3"},scale=1080:1920,'
         ps.append(f'[{i}:v]fps=30,scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,{zoom}setsar=1,setpts=PTS-STARTPTS[v{i}]')
-        ps.append(f'[{i}:a]aformat=channel_layouts=mono:sample_rates=48000,asetpts=PTS-STARTPTS,afade=t=in:d=0.015,'
+        ps.append(f'[{i}:a]aformat=channel_layouts=mono:sample_rates=48000,volume={-20 - niveles[k] if niveles else 0:.1f}dB,asetpts=PTS-STARTPTS,afade=t=in:d=0.015,'
                   f'afade=t=out:st={max(0, z - a - 0.015):.3f}:d=0.015[a{i}]')
     ps.append(''.join(f'[v{i}][a{i}]' for i in range(n)) + f'concat=n={n}:v=1:a=1[c][x]')
     if rotulo:
@@ -268,10 +278,17 @@ def preguntar(fs):
     return d.get('structured_output') or json.loads(d['result'])
 
 
+def nivel(toma):
+    """LUFS integrados de la voz de una toma."""
+    r = subprocess.run(['ffmpeg', '-hide_banner', '-i', str(toma), '-vn', '-af', 'ebur128', '-f', 'null', '-'], capture_output=True, text=True,
+                       encoding='utf-8', errors='replace')
+    return float(re.findall(r'I:\s+(-?[\d.]+) LUFS', r.stderr)[-1])
+
+
 def transcribir(toma, dir_, py, motor):
     pal = dir_ / f'palabras-{toma.stem}.json'
     if not pal.exists():
-        r = subprocess.run([str(py), str(motor / 'transcribir_toma.py'), str(toma)], capture_output=True, text=True, encoding='utf-8')
+        r = subprocess.run([str(py), str(motor / 'transcribir_toma.py'), str(toma), '--puntos'], capture_output=True, text=True, encoding='utf-8')
         if r.returncode:
             sys.exit(f'no se pudo transcribir {toma.name}: {r.stderr[-400:]}')
         pal.write_text(r.stdout.strip().splitlines()[-1], encoding='utf-8')
@@ -311,12 +328,13 @@ def main(argv):
         return
     if not vs:
         sys.exit('no sale ningún vídeo: ' + ('; '.join(mas) or 'no hay gancho fuerte, o no hay cuerpo B'))
+    niveles = [nivel(t) for t in tomas] if len(tomas) > 1 else None
     for nombre, gancho, resto in vs:
         i = int(nombre[:-1]) - 1
         sale, rot, txt = dir_ / f'TRIAL {nombre}.mp4', dir_ / f'rotulo-{nombre}.png', p['ganchos'][i]['rotulo']
         if txt:
             pintar_rotulo(txt, i, PLANTILLA / 'fonts/portada.ttf', rot)
-        r = subprocess.run(orden_ffmpeg(tomas, tramos(gancho, fs, todas, gancho=True), tramos(resto, fs, todas), sale, i, rot if txt else None),
+        r = subprocess.run(orden_ffmpeg(tomas, tramos(gancho, fs, todas, gancho=True), tramos(resto, fs, todas), sale, i, rot if txt else None, niveles),
                            capture_output=True, text=True, encoding='utf-8', errors='replace')
         rot.unlink(missing_ok=True)
         if r.returncode:

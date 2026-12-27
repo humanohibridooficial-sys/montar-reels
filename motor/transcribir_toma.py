@@ -15,7 +15,10 @@ try:
     list(m.transcribe(audio[:16000 * 5], language='es')[0])
 except Exception:
     m = WhisperModel('large-v3-turbo', device='cpu', compute_type='int8')
-segs, _ = m.transcribe(audio, language='es', word_timestamps=True, beam_size=5)
+# --puntos (despiece.py, 27-12): sin esto, algunas tomas salen enteras sin un solo punto y no hay forma de separar frases
+extra = {'initial_prompt': 'Hola. ¿Qué tal? Hoy te cuento una cosa. Es importante, así que escucha.', 'condition_on_previous_text': False} \
+    if '--puntos' in sys.argv else {}
+segs, _ = m.transcribe(audio, language='es', word_timestamps=True, beam_size=5, **extra)
 print(json.dumps([{'start': round(s.start, 2), 'end': round(s.end, 2), 'text': s.text.strip(),
                    'words': [{'word': w.word.strip(), 'start': round(w.start, 2), 'end': round(w.end, 2)} for w in s.words]}
                   for s in segs], ensure_ascii=False))

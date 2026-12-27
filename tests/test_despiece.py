@@ -29,6 +29,13 @@ class Despiece(unittest.TestCase):
         ws = [{'word': 'uno', 'start': 0, 'end': 1}, {'word': 'dos', 'start': 1.7, 'end': 2}]
         self.assertEqual([f['texto'] for f in d.frases([{'words': ws}])], ['uno', 'dos'])
 
+    def test_frase_sin_puntos_se_parte_por_su_pausa(self):
+        ws, t = [], 0.0
+        for i in range(20):                       # 10 s sin puntos, con una pausa de 0,4 s tras la palabra 12
+            ws.append({'word': f'p{i}', 'start': t, 'end': t + 0.5})
+            t += 0.9 if i == 11 else 0.5
+        self.assertEqual([len(f['ws']) for f in d.frases([{'words': ws}])], [12, 8])
+
     def test_se_cambia_una_cosa_cada_vez(self):
         p, av = d.revisar(prop([[0], [1], [2]], [[3, 4, 5], [6, 7, 8]], [11]), self.fs)
         v, _ = d.versiones(p, self.fs)
@@ -61,6 +68,9 @@ class Despiece(unittest.TestCase):
         o = d.orden_ffmpeg(['uno.mp4', 'dos.mp4'], d.tramos([4], fs, ws, True), d.tramos([0, 1], fs, ws), 'x.mp4')
         ent = [(o[i + 1], o[i + 5]) for i, x in enumerate(o) if x == '-ss']
         self.assertEqual(ent, [('0.000', 'dos.mp4'), ('0.400', 'uno.mp4')])
+        f = d.orden_ffmpeg(['uno.mp4', 'dos.mp4'], d.tramos([4], fs, ws, True), d.tramos([0, 1], fs, ws), 'x.mp4', niveles=[-25, -18])
+        f = f[f.index('-filter_complex') + 1]
+        self.assertLess(f.index('volume=-2.0dB'), f.index('volume=5.0dB'))      # la toma baja sube y la alta baja
 
     def test_la_hoja_dice_que_falta_y_los_dos_pasos(self):
         q = prop([[0]], [[3, 4, 5], [6, 7, 8]])
