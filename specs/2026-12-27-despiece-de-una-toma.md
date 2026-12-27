@@ -7,7 +7,8 @@ y el CTA y la recorte. Pidió montar lo que falta para poder probarlo. Sigue a `
 1. `python motor/despiece.py proponer <toma.mp4>`: transcribe, numera las frases y la IA elige hasta 3 ganchos, hasta 2
    cuerpos y el CTA **por número de frase**. No puede escribir texto hablado: todo sale de la toma. Deja `PROPUESTA.txt`.
 2. Luismi lee la propuesta y dice que sí o cambia frases (en `propuesta.json`).
-3. `python motor/despiece.py cortar <toma.mp4>`: saca gancho x cuerpo (hasta 6 vídeos), con el mismo CTA.
+3. `cortar <toma.mp4>`: paso 1, cada gancho fuerte con el cuerpo A. `cortar <toma.mp4> <n>`: paso 2, a los 7 días, el gancho
+   que ganó con el cuerpo B. Como mucho 4 vídeos, y cada paso cambia una sola cosa.
 
 ## Decisiones
 - El CTA es fijo: si cambia todo a la vez no se sabe qué funcionó.
@@ -22,14 +23,21 @@ y el CTA y la recorte. Pidió montar lo que falta para poder probarlo. Sigue a `
 - Sale a `edicion/DESPIECE/<toma>/`, **no** a `2 PARA SUBIR`: esa carpeta la lee Negocio y una prueba no es un trial.
 - Los originales no se tocan. Nada se publica.
 
+- Mejoras del 27-12 (con el ok de Luismi): pasos en vez de mezcla; cada gancho lleva otro encuadre y su rótulo (solo palabras
+  dichas en la toma); los ganchos flojos no se montan y la propuesta dice qué frase suelta falta grabar; `proponer` admite
+  varias tomas. Las palabras prohibidas se leen de `~/.fabrica/qa_kaizen.py`, no se copian.
+
 ## Fuera hasta que Luismi vea la prueba
 La pantalla en la Lanzadera, el envío al PC, portada y caption por versión.
 
 ## Hecho cuando
 - [x] Tests de las reglas de corte y de la propuesta.
-- [ ] Una toma real suya pasada entera; cada vídeo dice lo que tenía que decir (retranscrito) y sin cortes a media palabra.
+- [x] Una toma real suya pasada entera; cada vídeo dice lo que tenía que decir (retranscrito) y sin cortes a media palabra.
 - [ ] Luismi ve los vídeos y decide si pasa a la Lanzadera.
 
 ## Bitácora
 - 27-12: rama `feat/despiece-de-una-toma`. Prueba con `VID_20261222_112017` (94 s, la del duelo): 3 ganchos y 2 cuerpos, la IA
   descartó sola la toma falsa del principio. Salen 5 vídeos en 85 s (3B no: el cuerpo se quedaba en 8 s).
+- 27-12, segunda pasada: la misma toma más tres vídeos sueltos del mismo día. 3 ganchos fuertes, 1 cuerpo, 3 vídeos. Retranscritos:
+  todas las palabras previstas (solo cambia un "lo"/"la" que Whisper oye distinto). Duran 72-79 s: largo; la orden pide ya
+  cuerpos de 25-40 s, sin probar. El paso 2 está cubierto por tests, no por un vídeo real: esta toma no tiene cuerpo B.
