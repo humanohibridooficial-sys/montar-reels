@@ -8,13 +8,17 @@ N = sys.argv[1]; sys.argv = sys.argv[1:]
 P = RENDER / f'p{N}'
 F = json.load(open(FICHAS / f'{N}.json', encoding='utf-8'))
 LIB = REUTILIZABLES
-MUSICA = LIB / 'MUSICA' / F.get('musica', 'PX-the_mountain-football-556097.mp3')
+# 14-12: la pista por defecto pasa a Mixkit (licencia gratis, apta para anuncios). Las PX-* de Pixabay pueden tener
+# Content ID de su autor: valen en orgánico, en anuncio no (aviso abajo). Si la ficha pide una, se respeta.
+MUSICA = LIB / 'MUSICA' / F.get('musica', 'M-la-raiz-indie-rock.mp3')
 # 12-11 (compartir): en otro PC puede no estar la pista de la ficha. Va la primera de MUSICA/ y, si no hay ninguna,
 # el reel sale sin música. Con la pista presente, todo igual que antes.
 if not MUSICA.exists():
     otras = sorted((LIB / 'MUSICA').glob('*.mp3')) if (LIB / 'MUSICA').is_dir() else []
     print(f'aviso: no está la música {MUSICA.name}:', f'uso {otras[0].name}' if otras else 'el reel va sin música')
     MUSICA = otras[0] if otras else None
+if MUSICA and MUSICA.name.startswith('PX-'):
+    print(f'aviso: {MUSICA.name} es de Pixabay (posible Content ID): este reel NO va a anuncio con esta música')
 if F.get('sinMusica'):   # 20-11 Luismi (96 y 99): "quita la música, no se me oye": solo voz y efectos
     MUSICA = None
 MUSICA_DESDE = F.get('musicaDesde', 0.0)
@@ -116,7 +120,17 @@ for t, f, d, g in NUEVOS:   # ya van en orden de importancia
 MOVIBLES = {'SFX-P-cierre.wav'}
 FIJOS = {'SFX-P-subida.wav', 'SFX-pop.wav', 'SFX-tic.wav', 'SFX-P-tic.wav'}
 E = [_sin_tapar(f, t, g, f in MOVIBLES) if f in MOVIBLES | FIJOS else (f, t, g) for f, t, g in E]
-E = sorted(E, key=lambda e: e[1])
+# 14-12 (spec edicion-excelencia): variedad entre reels. Cada efecto base se cambia por la variante de su familia que le
+# toca a esta pieza (sonidos.py). El golpe de la variante cae donde caía el del base y suena a su mismo nivel, así que
+# los desfases y dB afinados arriba siguen valiendo. "sfxVariado": false en la ficha lo deja todo como antes.
+import sonidos
+def _variante(f, t, g):
+    v = sonidos.elegir(f, N, F)
+    if v == f or not (LIB / v).exists():
+        return (f, t, g)
+    (pb, nb), (pv, nv) = _son(f), _son(v)
+    return (v, round(t + pb - pv, 3), round(g + nb - nv, 1))
+E = sorted((_variante(*e) for e in E), key=lambda e: e[1])
 
 _ebu = subprocess.run(['ffmpeg', '-hide_banner', '-nostats', '-i', str(P / 'assets/voice.wav'), '-af', 'ebur128', '-f', 'null', '-'],
                       capture_output=True, text=True, encoding='utf-8', errors='replace').stderr

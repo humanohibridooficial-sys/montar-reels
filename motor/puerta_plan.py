@@ -130,6 +130,11 @@ for b in p.get('brollIA', []):
 from voz_efectos import validar as validar_voz
 fallos += validar_voz(p.get('voz', []), LEN)
 
+# 14-12: b-roll que el índice marca (mujer, niño pequeño, marca) y nadie ha revisado. Se mira la hoja y, si está bien,
+# "revisado": true en ese b-roll de la ficha; si no, otro clip (python indice_broll.py buscar "...").
+for b in p.get('brollRevisar', []):
+    fallos.append(f"b-roll {b['id']}: el índice lo marca ({', '.join(b['marcas'])}); míralo y pon \"revisado\": true o cambia de clip")
+
 # Variedad: "no sota, caballo y rey" (10-10). Falla si gancho y juego de recursos calcan una de las 3 últimas.
 gancho = sorted({tipo for t, tipo in ev if t < 2.0 and tipo not in ('zoom', 'clave')})
 recursos = sorted({tipo for _, tipo in ev if tipo not in ('zoom', 'clave', 'seguir')})
