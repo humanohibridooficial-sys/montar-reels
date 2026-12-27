@@ -1,0 +1,35 @@
+# Despiece: de una toma hablada, varios trials casi sin montaje
+
+Fecha: 2026-12-27. Idea de Luismi: grabar una pieza sobre un tema, muy de trial, y que la IA busque 3 ganchos, 2 cuerpos
+y el CTA y la recorte. Pidió montar lo que falta para poder probarlo. Sigue a `2026-12-22-una-toma-varios-ganchos.md`.
+
+## Qué hace
+1. `python motor/despiece.py proponer <toma.mp4>`: transcribe, numera las frases y la IA elige hasta 3 ganchos, hasta 2
+   cuerpos y el CTA **por número de frase**. No puede escribir texto hablado: todo sale de la toma. Deja `PROPUESTA.txt`.
+2. Luismi lee la propuesta y dice que sí o cambia frases (en `propuesta.json`).
+3. `python motor/despiece.py cortar <toma.mp4>`: saca gancho x cuerpo (hasta 6 vídeos), con el mismo CTA.
+
+## Decisiones
+- El CTA es fijo: si cambia todo a la vez no se sabe qué funcionó.
+- Si la toma no da 3 ganchos o 2 cuerpos distintos, salen menos y se dice por qué. No se rellena.
+- Dos cuerpos comparten como mucho el 30 % de su duración; si no, son el mismo.
+- Si el gancho estaba dentro del cuerpo, se quita del cuerpo en esa versión para no decirlo dos veces; si estaba entre
+  las 3 primeras frases, el cuerpo sigue desde ahí. Si así el cuerpo baja de 12 s, esa versión no sale y se dice.
+- Al gancho se le quita la "y" o el "pero" inicial.
+- Una entrada de ffmpeg por tramo: con una sola, un gancho del final de la toma deja medio vídeo en memoria.
+- Las pausas de más de 1,3 s se recortan; las cortas se respetan (la pausa antes del giro es a propósito).
+- No pasa por el motor de montaje: ffmpeg directo, vertical 1080x1920, voz a -16 LUFS, zoom leve alterno en cada corte.
+- Sale a `edicion/DESPIECE/<toma>/`, **no** a `2 PARA SUBIR`: esa carpeta la lee Negocio y una prueba no es un trial.
+- Los originales no se tocan. Nada se publica.
+
+## Fuera hasta que Luismi vea la prueba
+La pantalla en la Lanzadera, el envío al PC, portada y caption por versión.
+
+## Hecho cuando
+- [x] Tests de las reglas de corte y de la propuesta.
+- [ ] Una toma real suya pasada entera; cada vídeo dice lo que tenía que decir (retranscrito) y sin cortes a media palabra.
+- [ ] Luismi ve los vídeos y decide si pasa a la Lanzadera.
+
+## Bitácora
+- 27-12: rama `feat/despiece-de-una-toma`. Prueba con `VID_20261222_112017` (94 s, la del duelo): 3 ganchos y 2 cuerpos, la IA
+  descartó sola la toma falsa del principio. Salen 5 vídeos en 85 s (3B no: el cuerpo se quedaba en 8 s).
